@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { onMounted, onUnmounted, ref, computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useToast } from 'vue-toastification'
 import api from '../services/api'
 import { useAuthStore } from '../stores/auth'
 import { useAppStore, type SosSignalItem } from '../stores/app'
@@ -21,6 +22,8 @@ const authStore = useAuthStore()
 const appStore = useAppStore()
 const liveRideStore = useLiveRideStore()
 const route = useRoute()
+const router = useRouter()
+const toast = useToast()
 
 // Default to Moscow, will try geolocation
 let currentLat = 55.7558
@@ -31,6 +34,19 @@ const spots = ref<any[]>([])
 const activeRiders = ref<any[]>([])
 const selectedRide = ref<any | null>(null)
 const gpsBusy = ref(false)
+
+// «Ищу компанию» state
+const isLookingForCompany = ref(false)
+const companyNote = ref('')
+const showCompanyPopover = ref(false)
+const savingCompany = ref(false)
+const nearbyCompanyMatches = ref<any[]>([])
+const showCompanyBanner = ref(false)
+const joiningUserId = ref<string | null>(null)
+
+const lookingCount = computed(() =>
+  activeRiders.value.filter(r => r.isLookingForCompany).length
+)
 
 // Tactical Bottom Sheet State
 const sheetExpanded = ref(false)
@@ -137,7 +153,93 @@ const openCreateSpot = () => {
   }
   newSeason.value = props.season === 'snowmobile' ? 2 : 1
   createError.value = ''
+  showCompanyPopover.value = false
   showCreateForm.value = true
+}
+
+const toggleCompanyMode = async (enable: boolean) => {
+  if (!authStore.isAuthenticated()) {
+    router.push('/auth/login')
+    return
+  }
+
+  savingCompany.value = true
+  try {
+    let lat: number | undefined
+    let lng: number | undefined
+
+    if (enable) {
+      try {
+        const pos = await getBestPosition(5000)
+        lat = pos.latitude
+        lng = pos.longitude
+        currentLat = lat
+        currentLng = lng
+      } catch {
+        if (map) {
+          const c = map.getCenter()
+          lat = c[0]
+          lng = c[1]
+        }
+      }
+    }
+
+    const res = await api.put('/profile/looking-for-company', {
+      isLookingForCompany: enable,
+      note: enable ? companyNote.value.trim() : null,
+      latitude: lat,
+      longitude: lng,
+      radiusKm: 25
+    })
+
+    isLookingForCompany.value = !!res.data?.isLookingForCompany
+    companyNote.value = res.data?.note || ''
+    nearbyCompanyMatches.value = res.data?.nearbyRiders || []
+    showCompanyPopover.value = false
+
+    if (isLookingForCompany.value) {
+      if (nearbyCompanyMatches.value.length > 0) {
+        showCompanyBanner.value = true
+        toast.success(`Рядом ещё ${nearbyCompanyMatches.value.length} райдер(ов) ищут компанию!`)
+      } else {
+        showCompanyBanner.value = false
+        toast.success('Вы видны на карте в режиме «Ищу компанию»!')
+      }
+    } else {
+      showCompanyBanner.value = false
+      toast.info('Статус «Ищу компанию» выключен')
+    }
+
+    await fetchActiveRiders()
+  } catch (err: any) {
+    toast.error(err.response?.data?.Error || 'Не удалось обновить статус')
+  } finally {
+    savingCompany.value = false
+  }
+}
+
+const showNearbyCompanyInSheet = () => {
+  showCompanyBanner.value = false
+  activeTab.value = 'riders'
+  sheetExpanded.value = true
+}
+
+const joinCompanyWithRider = async (rider: any) => {
+  if (!authStore.isAuthenticated()) {
+    router.push('/auth/login')
+    return
+  }
+
+  joiningUserId.value = rider.userId
+  try {
+    await api.post(`/profile/${rider.userId}/join-company`, {})
+    toast.success(`Отправили сообщение @${rider.username}! Открываем чат...`)
+    await router.push('/messages')
+  } catch (err: any) {
+    toast.error(err.response?.data?.Error || 'Не удалось отправить запрос')
+  } finally {
+    joiningUserId.value = null
+  }
 }
 
 const fetchEvents = async (bounds: number[][]) => {
@@ -257,26 +359,52 @@ const updateMapMarkers = () => {
     map.geoObjects.add(placemark)
   })
 
-  // Active Riders
+  // Active Riders (highlighting those looking for company)
   activeRiders.value.forEach(rider => {
+    const isLooking = !!rider.isLookingForCompany
+    const isMe = rider.userId === authStore.user?.userId
     const isStreet = rider.vehicleCategoryName === 'Дорожный мотоцикл'
-    const ringColor = isStreet ? '#00c8ff' : '#ff5a1f'
+    const ringColor = isLooking ? '#12b76a' : (isStreet ? '#00c8ff' : '#ff5a1f')
     const avatar = rider.avatarUrl
       ? resolveMediaUrl(rider.avatarUrl)
       : 'https://ui-avatars.com/api/?name=' + rider.username
     const vehicleText = rider.vehicleName ? `<br>🏍️ ${rider.vehicleName}` : ''
+    const noteHtml = isLooking && rider.lookingForCompanyNote
+      ? `<div style="margin-top:4px;color:#067647;font-weight:600;">«${rider.lookingForCompanyNote}»</div>`
+      : ''
+    const joinBtnHtml = isLooking && !isMe
+      ? `<button id="btn-join-company-${rider.userId}" style="margin-top:8px;padding:7px 12px;background:#12b76a;color:#062115;border:none;border-radius:7px;font-weight:800;cursor:pointer;">🤝 Присоединиться</button>`
+      : ''
+
+    const iconHtml = isLooking
+      ? `<div class="company-rider-pin">
+           <div class="company-rider-ring" style="background-image:url('${avatar}');"></div>
+           <div class="company-rider-chip">🤝 Ищу компанию</div>
+         </div>`
+      : `<div style="width:36px;height:36px;border-radius:50%;border:3px solid ${ringColor};box-shadow:0 2px 10px rgba(0,0,0,0.65);background-image:url('${avatar}');background-size:cover;background-position:center;background-color:#1c222e;"></div>`
 
     const placemark = new ymaps.Placemark([rider.latitude, rider.longitude], {
-      balloonContentHeader: `<b>@${rider.username}</b>`,
-      balloonContentBody: `<p>Сейчас катается!${vehicleText}</p>`
+      balloonContentHeader: isLooking
+        ? `<b style="color:#067647;">🤝 @${rider.username} — Ищу компанию</b>`
+        : `<b>@${rider.username}</b>`,
+      balloonContentBody: `<p style="margin:0;">${isLooking ? 'Катается и рад компании!' : 'Сейчас катается!'}${vehicleText}</p>${noteHtml}${joinBtnHtml}`
     }, {
       iconLayout: 'default#imageWithContent',
       iconImageHref: '',
-      iconContentLayout: ymaps.templateLayoutFactory.createClass(
-        `<div style="width:36px;height:36px;border-radius:50%;border:3px solid ${ringColor};box-shadow:0 2px 10px rgba(0,0,0,0.65);background-image:url('${avatar}');background-size:cover;background-position:center;background-color:#1c222e;"></div>`
-      ),
-      iconOffset: [-18, -18]
+      iconContentLayout: ymaps.templateLayoutFactory.createClass(iconHtml),
+      iconOffset: isLooking ? [-22, -22] : [-18, -18],
+      zIndex: isLooking ? 7500 : 5000
     })
+
+    if (isLooking && !isMe) {
+      placemark.events.add('click', () => {
+        setTimeout(() => {
+          const btn = document.getElementById(`btn-join-company-${rider.userId}`)
+          if (btn) btn.onclick = () => { void joinCompanyWithRider(rider) }
+        }, 120)
+      })
+    }
+
     map.geoObjects.add(placemark)
   })
 
@@ -382,9 +510,13 @@ const initMap = async () => {
   } else if (authStore.isAuthenticated() && authStore.user?.username) {
     try {
       const res = await api.get(`/profile/${authStore.user.username}`)
-      if (res.data && res.data.cityLat) {
-        centerLat = res.data.cityLat
-        centerLng = res.data.cityLng
+      if (res.data) {
+        if (res.data.cityLat) {
+          centerLat = res.data.cityLat
+          centerLng = res.data.cityLng
+        }
+        isLookingForCompany.value = !!res.data.isLookingForCompany
+        companyNote.value = res.data.lookingForCompanyNote || ''
       }
     } catch {
       // keep default center
@@ -573,9 +705,62 @@ onUnmounted(() => {
           {{ gpsBusy ? '…' : '🎯' }}
         </button>
         <template v-if="authStore.isAuthenticated()">
+          <button
+            class="tac-company-btn"
+            :class="{ active: isLookingForCompany }"
+            @click="showCompanyPopover = !showCompanyPopover; showCreateForm = false"
+            title="Ищу компанию на покатушку"
+          >
+            🤝 <span class="company-btn-text">{{ isLookingForCompany ? 'Ищу!' : 'Компания' }}</span>
+          </button>
           <button class="tac-action-btn" @click="openCreateSpot">+ Спот</button>
           <router-link to="/rides/new" class="tac-action-btn primary">+ Рейд</router-link>
         </template>
+      </div>
+    </div>
+
+    <!-- Looking for Company Popover -->
+    <div v-if="showCompanyPopover" class="company-popover">
+      <div class="form-header">
+        <h3>🤝 Ищу компанию</h3>
+        <button class="close-form-btn" @click="showCompanyPopover = false">✕</button>
+      </div>
+      <p class="company-hint">
+        Покажем на карте, что ты катаешься и не против компании. Сразу подсветим райдеров рядом с таким же статусом!
+      </p>
+      <input
+        v-model="companyNote"
+        maxlength="160"
+        class="input-field"
+        placeholder="Например: Лесной хард, темп средний, у карьера..."
+      />
+      <div class="form-actions">
+        <button
+          v-if="isLookingForCompany"
+          class="btn-secondary"
+          :disabled="savingCompany"
+          @click="toggleCompanyMode(false)"
+        >
+          Выключить
+        </button>
+        <button
+          class="btn-company-submit"
+          :disabled="savingCompany"
+          @click="toggleCompanyMode(true)"
+        >
+          {{ savingCompany ? 'Сохраняем...' : (isLookingForCompany ? 'Обновить метку' : '🤝 Включить на 4 часа') }}
+        </button>
+      </div>
+    </div>
+
+    <!-- Nearby Looking For Company Matches Banner -->
+    <div v-if="showCompanyBanner && nearbyCompanyMatches.length > 0 && !liveRideStore.activeRideId" class="company-match-banner">
+      <span>
+        🤝 Рядом ещё <strong>{{ nearbyCompanyMatches.length }}</strong> райдер(ов) тоже ищут компанию!
+      </span>
+      <div class="company-banner-actions">
+        <button class="banner-show-btn" @click="showNearbyCompanyInSheet">Показать</button>
+        <button class="banner-close-btn" @click="showCompanyBanner = false">✕</button>
       </div>
     </div>
 
@@ -672,10 +857,13 @@ onUnmounted(() => {
             </button>
             <button
               class="summary-chip"
-              :class="{ active: sheetExpanded && activeTab === 'riders' }"
+              :class="{
+                active: sheetExpanded && activeTab === 'riders',
+                'company-alert': lookingCount > 0
+              }"
               @click.stop="openSheetTab('riders')"
             >
-              👥 <strong>{{ activeRiders.length }}</strong>
+              {{ lookingCount > 0 ? '🤝' : '👥' }} <strong>{{ activeRiders.length }}</strong>
             </button>
             <button
               class="summary-chip sos-chip"
@@ -782,15 +970,34 @@ onUnmounted(() => {
             <div
               v-for="rider in activeRiders"
               :key="rider.userId"
-              class="tac-item-card rider-card"
+              class="tac-item-card"
+              :class="rider.isLookingForCompany ? 'company-rider-card' : 'rider-card'"
               @click="focusOnMap(rider.latitude, rider.longitude, 14)"
             >
               <div class="item-top">
-                <span class="item-title">@{{ rider.username }}</span>
-                <span class="item-badge online">В сети</span>
+                <span class="item-title">{{ rider.isLookingForCompany ? '🤝 ' : '' }}@{{ rider.username }}</span>
+                <span class="item-badge" :class="rider.isLookingForCompany ? 'company-badge' : 'online'">
+                  {{ rider.isLookingForCompany ? 'Ищу компанию' : 'В сети' }}
+                </span>
               </div>
               <div class="item-meta">
                 {{ rider.vehicleName ? `🏍️ ${rider.vehicleName}` : 'Техника не указана' }}
+              </div>
+              <div v-if="rider.lookingForCompanyNote" class="item-desc">«{{ rider.lookingForCompanyNote }}»</div>
+              <div
+                v-if="rider.isLookingForCompany && rider.userId !== authStore.user?.userId"
+                class="sos-card-actions"
+              >
+                <button class="mini-btn" @click.stop="focusOnMap(rider.latitude, rider.longitude, 14)">
+                  На карте
+                </button>
+                <button
+                  class="mini-btn join-company"
+                  :disabled="joiningUserId === rider.userId"
+                  @click.stop="joinCompanyWithRider(rider)"
+                >
+                  {{ joiningUserId === rider.userId ? 'Отправка...' : '🤝 Присоединиться' }}
+                </button>
               </div>
             </div>
           </template>
@@ -1433,6 +1640,169 @@ onUnmounted(() => {
   font-weight: 900;
   white-space: nowrap;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+/* Looking for Company Controls & Markers */
+.tac-company-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(18, 183, 106, 0.45);
+  background: rgba(18, 183, 106, 0.14);
+  color: #6ce9a6;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tac-company-btn.active {
+  background: #12b76a;
+  color: #062115;
+  border-color: #12b76a;
+  box-shadow: 0 0 14px rgba(18, 183, 106, 0.55);
+}
+
+.company-popover {
+  position: absolute;
+  top: 64px;
+  left: 10px;
+  right: 10px;
+  max-width: 380px;
+  margin-left: auto;
+  z-index: 1200;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #141820;
+  border: 1px solid rgba(18, 183, 106, 0.5);
+  border-radius: 14px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
+}
+
+.company-hint {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.btn-company-submit {
+  background: #12b76a;
+  color: #062115;
+  border: none;
+  border-radius: 8px;
+  padding: 9px 14px;
+  font-weight: 800;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.company-match-banner {
+  position: absolute;
+  top: 66px;
+  left: 10px;
+  right: 10px;
+  z-index: 940;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #0d2419;
+  border: 1px solid #12b76a;
+  color: #ecfdf3;
+  font-size: 0.82rem;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+}
+
+.company-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.banner-show-btn {
+  background: #12b76a;
+  color: #062115;
+  border: none;
+  border-radius: 7px;
+  padding: 6px 10px;
+  font-weight: 800;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.banner-close-btn {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  border: none;
+  border-radius: 7px;
+  width: 28px;
+  height: 28px;
+  cursor: pointer;
+}
+
+.summary-chip.company-alert {
+  border-color: #12b76a;
+  background: rgba(18, 183, 106, 0.18);
+  color: #6ce9a6;
+}
+
+.tac-item-card.company-rider-card {
+  border-left-color: #12b76a;
+  background: #14221d;
+}
+
+.item-badge.company-badge {
+  color: #062115;
+  background: #12b76a;
+  border-color: #12b76a;
+}
+
+.mini-btn.join-company {
+  background: #12b76a;
+  color: #062115;
+  border-color: #12b76a;
+}
+
+:deep(.company-rider-pin) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+:deep(.company-rider-ring) {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 3px solid #12b76a;
+  background-size: cover;
+  background-position: center;
+  background-color: #141820;
+  box-shadow: 0 0 0 5px rgba(18, 183, 106, 0.35);
+}
+
+:deep(.company-rider-chip) {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #12b76a;
+  color: #062115;
+  font-size: 10px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+
+@media (max-width: 768px) {
+  .company-btn-text {
+    display: none;
+  }
 }
 
 @media (max-width: 768px) {

@@ -19,6 +19,9 @@ public class ActiveRiderDto
     public string? VehicleName { get; set; }
     public string? VehicleCategoryName { get; set; }
     public DateTime LocationUpdatedAt { get; set; }
+    public bool IsLookingForCompany { get; set; }
+    public string? LookingForCompanyNote { get; set; }
+    public DateTime? LookingForCompanySince { get; set; }
 }
 
 public class GetActiveRidersQuery : IRequest<List<ActiveRiderDto>>
@@ -36,30 +39,43 @@ public class GetActiveRidersQueryHandler : IRequestHandler<GetActiveRidersQuery,
 
     public async Task<List<ActiveRiderDto>> Handle(GetActiveRidersQuery request, CancellationToken cancellationToken)
     {
-        var cutoff = DateTime.UtcNow.AddHours(-1);
+        var locationCutoff = DateTime.UtcNow.AddHours(-1);
+        var companyCutoff = DateTime.UtcNow.AddHours(-4);
 
         var activeUsers = await _context.Users
+            .AsNoTracking()
             .Include(u => u.Vehicles)
             .ThenInclude(v => v.Category)
-            .Where(u => u.IsVisibleOnMap 
-                     && u.LastKnownLocation != null 
-                     && u.LocationUpdatedAt != null 
-                     && u.LocationUpdatedAt > cutoff)
+            .Where(u => u.LastKnownLocation != null &&
+                        ((u.IsVisibleOnMap && u.LocationUpdatedAt != null && u.LocationUpdatedAt > locationCutoff) ||
+                         (u.IsLookingForCompany && u.LookingForCompanySince != null && u.LookingForCompanySince > companyCutoff)))
             .ToListAsync(cancellationToken);
 
-        return activeUsers.Select(u => {
-            var primaryVehicle = u.Vehicles.FirstOrDefault();
-            return new ActiveRiderDto
+        return activeUsers
+            .Select(u =>
             {
-                UserId = u.Id,
-                Username = u.Username ?? u.Name,
-                AvatarUrl = u.AvatarUrl,
-                Latitude = u.LastKnownLocation!.Y, // NetTopologySuite: Y is Latitude
-                Longitude = u.LastKnownLocation!.X, // NetTopologySuite: X is Longitude
-                LocationUpdatedAt = u.LocationUpdatedAt!.Value,
-                VehicleName = primaryVehicle != null ? $"{primaryVehicle.Brand} {primaryVehicle.Model}" : null,
-                VehicleCategoryName = primaryVehicle?.Category?.Name
-            };
-        }).ToList();
+                var primaryVehicle = u.Vehicles.FirstOrDefault();
+                var activelyLooking = u.IsLookingForCompany &&
+                                      u.LookingForCompanySince.HasValue &&
+                                      u.LookingForCompanySince.Value > companyCutoff;
+
+                return new ActiveRiderDto
+                {
+                    UserId = u.Id,
+                    Username = u.Username ?? u.Name,
+                    AvatarUrl = u.AvatarUrl,
+                    Latitude = u.LastKnownLocation!.Y, // NetTopologySuite: Y is Latitude
+                    Longitude = u.LastKnownLocation!.X, // NetTopologySuite: X is Longitude
+                    LocationUpdatedAt = u.LocationUpdatedAt ?? u.LookingForCompanySince ?? DateTime.UtcNow,
+                    VehicleName = primaryVehicle != null ? $"{primaryVehicle.Brand} {primaryVehicle.Model}" : null,
+                    VehicleCategoryName = primaryVehicle?.Category?.Name,
+                    IsLookingForCompany = activelyLooking,
+                    LookingForCompanyNote = activelyLooking ? u.LookingForCompanyNote : null,
+                    LookingForCompanySince = activelyLooking ? u.LookingForCompanySince : null
+                };
+            })
+            .OrderByDescending(r => r.IsLookingForCompany)
+            .ThenByDescending(r => r.LocationUpdatedAt)
+            .ToList();
     }
 }

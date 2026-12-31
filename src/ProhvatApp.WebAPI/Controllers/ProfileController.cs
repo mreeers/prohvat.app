@@ -135,11 +135,78 @@ public class ProfileController : ControllerBase
     }
 
     [HttpGet("active-riders")]
+    [AllowAnonymous]
     public async Task<IActionResult> GetActiveRiders()
     {
         var riders = await _mediator.Send(new GetActiveRidersQuery());
         return Ok(riders);
     }
+
+    [HttpPut("looking-for-company")]
+    public async Task<IActionResult> SetLookingForCompany([FromBody] SetLookingForCompanyRequest request)
+    {
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userIdStr, out var userId)) return Unauthorized();
+
+        var command = new SetLookingForCompanyCommand(
+            userId,
+            request.IsLookingForCompany,
+            request.Note,
+            request.Latitude,
+            request.Longitude,
+            request.RadiusKm ?? 25.0);
+
+        var result = await _mediator.Send(command);
+        return Ok(result);
+    }
+
+    [HttpGet("looking-for-company/nearby")]
+    public async Task<IActionResult> GetNearbyLookingForCompany(
+        [FromQuery] double? lat,
+        [FromQuery] double? lng,
+        [FromQuery] double radiusKm = 25.0)
+    {
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userIdStr, out var userId)) return Unauthorized();
+
+        var result = await _mediator.Send(new GetNearbyLookingForCompanyQuery(userId, lat, lng, radiusKm));
+        return Ok(result);
+    }
+
+    [HttpPost("{targetUserId:guid}/join-company")]
+    public async Task<IActionResult> JoinCompany(Guid targetUserId, [FromBody] JoinCompanyApiRequest? request)
+    {
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userIdStr, out var userId)) return Unauthorized();
+
+        try
+        {
+            var result = await _mediator.Send(new JoinCompanyRequestCommand(userId, targetUserId, request?.Message));
+            return Ok(result);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { Error = ex.Message });
+        }
+    }
+}
+
+public class SetLookingForCompanyRequest
+{
+    public bool IsLookingForCompany { get; set; }
+    public string? Note { get; set; }
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public double? RadiusKm { get; set; }
+}
+
+public class JoinCompanyApiRequest
+{
+    public string? Message { get; set; }
 }
 
 public class UpdateLocationApiRequest

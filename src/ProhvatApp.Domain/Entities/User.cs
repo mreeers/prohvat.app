@@ -19,6 +19,9 @@ public class User
     public Point? LastKnownLocation { get; set; }
     public DateTime? LocationUpdatedAt { get; set; }
     public bool IsVisibleOnMap { get; set; } = false;
+    public bool IsLookingForCompany { get; set; } = false;
+    public string? LookingForCompanyNote { get; set; }
+    public DateTime? LookingForCompanySince { get; set; }
     
     // Navigation properties
     public List<Vehicle> Vehicles { get; set; } = new();

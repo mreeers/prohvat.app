@@ -608,6 +608,9 @@ namespace ProhvatApp.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<bool>("IsLookingForCompany")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("IsVisibleOnMap")
                         .HasColumnType("boolean");
 
@@ -615,6 +618,12 @@ namespace ProhvatApp.Infrastructure.Migrations
                         .HasColumnType("geography(Point, 4326)");
 
                     b.Property<DateTime?>("LocationUpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LookingForCompanyNote")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("LookingForCompanySince")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Name")

@@ -15,6 +15,9 @@ import { buildOfflineSosSms } from '../services/native'
 const authStore = useAuthStore()
 const isVisibleOnMap = ref(false)
 const visibilitySaved = ref(false)
+const isLookingForCompany = ref(false)
+const companyNote = ref('')
+const companySaved = ref(false)
 const sosPhone = ref(getSosSmsPhone())
 const serverUrl = ref(getServerOrigin())
 const savedMsg = ref('')
@@ -33,6 +36,12 @@ onMounted(async () => {
       if (typeof res.data?.isVisibleOnMap === 'boolean') {
         isVisibleOnMap.value = res.data.isVisibleOnMap
       }
+      if (typeof res.data?.isLookingForCompany === 'boolean') {
+        isLookingForCompany.value = res.data.isLookingForCompany
+      }
+      if (typeof res.data?.lookingForCompanyNote === 'string') {
+        companyNote.value = res.data.lookingForCompanyNote
+      }
     } catch {
       // ignore
     }
@@ -47,6 +56,22 @@ const toggleMapVisibility = async () => {
     setTimeout(() => { visibilitySaved.value = false }, 2000)
   } catch {
     isVisibleOnMap.value = !isVisibleOnMap.value
+  }
+}
+
+const saveLookingForCompany = async () => {
+  companySaved.value = false
+  try {
+    const res = await api.put('/profile/looking-for-company', {
+      isLookingForCompany: isLookingForCompany.value,
+      note: isLookingForCompany.value ? companyNote.value.trim() : null
+    })
+    isLookingForCompany.value = !!res.data?.isLookingForCompany
+    if (isLookingForCompany.value) isVisibleOnMap.value = true
+    companySaved.value = true
+    setTimeout(() => { companySaved.value = false }, 2500)
+  } catch {
+    // ignore
   }
 }
 
@@ -72,6 +97,25 @@ const saveConnectionSettings = () => {
         <input type="checkbox" v-model="isVisibleOnMap" @change="toggleMapVisibility" />
       </label>
       <p v-if="visibilitySaved" class="ok-text">✓ Сохранено</p>
+    </div>
+
+    <div class="settings-card glass-panel">
+      <h3>🤝 Ищу компанию на покатушку</h3>
+      <label class="toggle-row">
+        <span>Показывать на карте, что ищу компанию (4 часа)</span>
+        <input type="checkbox" v-model="isLookingForCompany" />
+      </label>
+      <input
+        v-model="companyNote"
+        maxlength="160"
+        class="input-glass"
+        style="margin-top: 10px;"
+        placeholder="Короткая заметка: где катаешь и какой темп..."
+      />
+      <div class="actions">
+        <button class="btn-primary" @click="saveLookingForCompany">Обновить статус</button>
+        <span v-if="companySaved" class="ok-text">✓ Статус обновлён</span>
+      </div>
     </div>
 
     <div class="settings-card glass-panel">

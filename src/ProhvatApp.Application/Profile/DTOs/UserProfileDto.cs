@@ -24,6 +24,9 @@ public class UserProfileDto
     public string AvatarUrl { get; set; } = string.Empty;
     public string Bio { get; set; } = string.Empty;
     public bool IsVisibleOnMap { get; set; }
+    public bool IsLookingForCompany { get; set; }
+    public string? LookingForCompanyNote { get; set; }
+    public DateTime? LookingForCompanySince { get; set; }
     public Guid? CityId { get; set; }
     public string? CityName { get; set; }
     public double? CityLat { get; set; }
