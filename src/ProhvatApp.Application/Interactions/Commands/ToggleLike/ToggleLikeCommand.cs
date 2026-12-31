@@ -103,23 +103,27 @@ public class ToggleLikeCommandHandler : IRequestHandler<ToggleLikeCommand, bool>
 
         if (ownerId.HasValue && ownerId.Value != request.UserId)
         {
-            await _notificationService.SendNotificationAsync(
-                ownerId.Value,
-                "Новый лайк",
-                $"{authorName} оценил(а) {targetName}.",
-                url
-            );
+            var notifId = Guid.NewGuid();
+            var message = $"{authorName} оценил(а) {targetName}.";
 
             _context.Notifications.Add(new Notification
             {
-                Id = Guid.NewGuid(),
+                Id = notifId,
                 UserId = ownerId.Value,
-                Message = $"{authorName} оценил(а) {targetName}.",
+                Message = message,
                 Link = url ?? string.Empty,
                 IsRead = false,
                 CreatedAt = DateTime.UtcNow
             });
             await _context.SaveChangesAsync(cancellationToken);
+
+            await _notificationService.SendNotificationAsync(
+                ownerId.Value,
+                "Новый лайк",
+                message,
+                url,
+                notifId
+            );
         }
 
         return true; // liked

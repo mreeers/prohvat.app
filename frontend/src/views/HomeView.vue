@@ -29,8 +29,7 @@ const appStore = useAppStore()
 .home-view {
   position: relative;
   width: 100%;
-  height: calc(100vh - 56px);
-  margin-top: -16px; /* Offset the 16px page-layout gap if needed, or we just rely on App.vue overrides */
+  height: calc(100vh - 56px - env(safe-area-inset-top));
 }
 
 .floating-controls {
@@ -39,10 +38,10 @@ const appStore = useAppStore()
   left: 50%;
   transform: translateX(-50%);
   z-index: 1000;
-  padding: 16px 24px;
+  padding: 12px 20px;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
   border-radius: 100px;
 }
 
@@ -91,6 +90,35 @@ const appStore = useAppStore()
 .season-label {
   font-weight: 600;
   font-family: var(--font-heading);
-  min-width: 150px;
+  min-width: 130px;
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .floating-controls {
+    bottom: calc(82px + env(safe-area-inset-bottom));
+    padding: 8px 14px;
+    gap: 10px;
+  }
+
+  .season-label {
+    font-size: 0.85rem;
+    min-width: auto;
+  }
+
+  .toggle-track {
+    width: 64px;
+    height: 32px;
+  }
+
+  .toggle-thumb {
+    width: 24px;
+    height: 24px;
+    font-size: 0.95rem;
+  }
+
+  .toggle-track.snowmobile .toggle-thumb {
+    transform: translateX(32px);
+  }
 }
 </style>

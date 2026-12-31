@@ -70,6 +70,30 @@
   * 6 аутентичных наград райдеров: «Железная задница» (рейд >150 км), «Утопленник» (затопление/брод), «Первый лед» (ледовый дрифт), «Покоритель вершин» (хард-эндуро скалы), «Царь гаража» (2+ ТС со спеками), «Лидер стаи» (организация покатушки).
   * Вкладка «Достижения» в профиле райдера (`ProfileView.vue`): прогресс-бар наград и очков XP, сетка золотых бейджей с описаниями и датами получения.
 
+* **Технические фиксы и API уведомлений (✅ РЕАЛИЗОВАНО):**
+  * Убрана дублирующая регистрация `IJwtProvider` в `ProhvatApp.Infrastructure/DependencyInjection.cs`.
+  * Добавлен `SocialController` (`GET /api/social/notifications`, `PUT /api/social/notifications/{id}/read`).
+  * Синхронизирован SignalR-контракт `ReceiveNotification` (`Id`, `Title`, `Message`, `Link`, `Url`, `IsRead`, `CreatedAt`) в `IRealtimeNotificationService`, `RealtimeNotificationService`, `AddCommentCommand` и `ToggleLikeCommand`.
+  * Расширена политика CORS для Capacitor (`capacitor://localhost`, `http://localhost`, `https://localhost`, `http://localhost:5173`).
+
+* **Система Экстренного Оповещения SOS (✅ РЕАЛИЗОВАНО):**
+  * Расширена сущность `SosSignal` (`RideId`, `ProblemCode`, `Source`: `"App"` / `"SMS"`, `ResolvedAt`).
+  * Миграция `20261231093000_UpgradeSosAndSpatialGeography`: поля `User.LastKnownLocation` и `SosSignal.Location` переведены с `geometry` на `geography(Point, 4326)` с GiST-индексами (точный расчет радиуса **15 000 метров** в PostGIS).
+  * Эндпоинты `SosController`: `GET /api/sos/active`, `GET /api/sos/config`, `POST /api/sos`, `PUT /api/sos/{id}/resolve`, а также универсальный webhook `POST /api/sos/sms` с проверкой `X-Sos-Webhook-Key` (или `?key=`) и поддержкой JSON/form-urlencoded.
+  * CQRS-обработчики: `CreateSosSignalCommand` (оповещение райдеров в радиусе 15 км и участников рейда через БД + SignalR), `ResolveSosSignalCommand`, `GetActiveSosSignalsQuery`, `ProcessIncomingSmsSosCommand` (парсинг `SOS_<UserId>_<Lat>_<Lng>_<ProblemCode>`).
+  * Real-time SignalR события: `ReceiveSosAlert`, `ReceiveUrgentSos`, `SosResolved`.
+  * Unit-тесты парсинга офлайн-SMS в `ProhvatApp.Application.Tests/Sos/ProcessIncomingSmsSosCommandTests.cs` (все 9/9 тестов проходят).
+
+* **Мобильное приложение Capacitor (Android / iOS) и Mobile-First UI (✅ БАЗОВО НАСТРОЕНО):**
+  * Подключены плагины Capacitor v9 (`@capacitor/core`, `@capacitor/cli`, `@capacitor/android`, `@capacitor/ios`, `@capacitor/geolocation`, `@capacitor/local-notifications`, `@capacitor/haptics`, `@capacitor/network`, `@capacitor/status-bar`).
+  * Добавлен `frontend/capacitor.config.ts`, `frontend/.dockerignore` и сгенерирован нативный проект `frontend/android/` (права `INTERNET`, `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`, `VIBRATE`, `POST_NOTIFICATIONS`, `usesCleartextTraffic="true"`, `<queries>` для `sms`/`smsto`).
+  * В `frontend/Dockerfile` обновлен образ сборки на `node:24-alpine` (требование `@capacitor/cli` v9).
+  * Созданы `frontend/src/config/env.ts` (динамический адрес сервера/API/Hub/S3 и телефон SMS-шлюза) и `frontend/src/services/native.ts` (GPS с кэшем, проверка сети, вибрация/локальные уведомления, генератор и запуск нативного SMS).
+  * Создано окно `SosModal.vue` (выбор причины 2x3, онлайн-отправка в радиусе 15 км, отмена активного SOS, офлайн-SMS карточка).
+  * На `MapComponent.vue` добавлены пульсирующие красные SOS-маяки с маршрутом до пострадавшего, переход по query-параметрам (`lat`, `lng`, `zoom`, `sosId`) и фикс ссылки `/auth/login`.
+  * В `App.vue` добавлены срочный баннер входящего SOS, глобальная модалка SOS и фиксированное мобильное нижнее меню (`<= 768px`) с центральной кнопкой `SOS` и выдвижным меню.
+  * В `SettingsView.vue` добавлены настройки видимости на карте, номера SMS-шлюза SOS и адреса сервера для мобильной сборки.
+
 ### Frontend (Vue 3 + Vite)
 * **Стек:** Vue 3 (Composition API), Pinia (стейт-менеджмент), Vue Router.
 * **Карта:** Интеграция с Яндекс.Картами для отображения интерактивной карты, покатушек, спотов и GPX-треков.
@@ -140,15 +164,13 @@
 ## 📝 Что в планах на реализацию (Roadmap)
 
 ### Киллер-фичи для Мобильного приложения и Telegram Mini App:
-1. **Система Экстренного Оповещения (Кнопка SOS) — ТЗ п. 3.7 и 4.1:**
-   * Выделенная крупная кнопка быстрого вызова помощи в мобильном приложении и Telegram Mini App (сценарии оффроуда, застревания, травм).
-   * Рассылка экстренных PUSH и Telegram-уведомлений райдерам в радиусе 15 км.
-   * Отображение пульсирующей точки бедствия на мобильной карте.
-   * Офлайн-генератор коротких SMS: `SOS_[UserId]_[Lat]_[Lng]_[Код_Проблемы]` для отправки по спутниковой/сотовой связи вне интернета.
-2. **Telegram Mini App & Бот интеграция:**
-   * Авторизация через Telegram Login Widget / WebApp initData.
+1. **Telegram Mini App & Бот интеграция (СЛЕДУЮЩИЙ ШАГ):**
+   * Авторизация через Telegram Login Widget / WebApp `initData`.
    * Быстрый доступ к карте покатушек и SOS прямо из мессенджера.
-   * Уведомления в Telegram-чат о сборах на покатушки, новых комментариях и друзьях.
-3. **Live Tracking (Режим реального времени в движении):**
+   * Уведомления в Telegram-чат о сборах на покатушки, сигналах SOS, новых комментариях и друзьях.
+2. **Live Tracking (Режим реального времени в движении):**
    * Фоновая передача GPS-координат участников во время активной покатушки в мобильном приложении.
+3. **Сборка релизных мобильных пакетов (`.apk` / `.ipa`):**
+   * Настроить иконки/сплэш-экраны и подписать Android APK (Android Studio / Gradle) и iOS (Xcode на macOS).
+   * Проверить `Sos:SmsWebhookSecret` и `Sos:SystemPhoneNumber` на проде / тестовом сервере.
 

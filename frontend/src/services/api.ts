@@ -1,10 +1,15 @@
-import axios from 'axios';
+import axios from 'axios'
+import { getApiBaseUrl } from '../config/env'
 
-// Используем относительный путь '/api', который проксируется:
-// - в режиме разработки (npm run dev) через vite.config.ts
-// - в production (в докере) через nginx.conf
+// На вебе использует относительный '/api' (vite proxy / nginx).
+// В нативном приложении Capacitor подставляет адрес сервера из настроек/env.
 const api = axios.create({
-    baseURL: '/api'
-});
+  baseURL: getApiBaseUrl()
+})
 
-export default api;
+api.interceptors.request.use((config) => {
+  config.baseURL = getApiBaseUrl()
+  return config
+})
+
+export default api

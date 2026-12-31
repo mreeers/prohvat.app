@@ -96,24 +96,28 @@ public class AddCommentCommandHandler : IRequestHandler<AddCommentCommand, Guid>
         // Send Real-time notification if owner is not the author
         if (ownerId.HasValue && ownerId.Value != request.UserId)
         {
-            await _notificationService.SendNotificationAsync(
-                ownerId.Value,
-                "Новый комментарий",
-                $"{authorName} оставил(а) комментарий к {targetName}.",
-                url
-            );
-            
+            var notifId = Guid.NewGuid();
+            var message = $"{authorName} оставил(а) комментарий к {targetName}.";
+
             // Also save to DB Notification table
             _context.Notifications.Add(new Notification
             {
-                Id = Guid.NewGuid(),
+                Id = notifId,
                 UserId = ownerId.Value,
-                Message = $"{authorName} оставил(а) комментарий к {targetName}.",
+                Message = message,
                 Link = url ?? string.Empty,
                 IsRead = false,
                 CreatedAt = DateTime.UtcNow
             });
             await _context.SaveChangesAsync(cancellationToken);
+
+            await _notificationService.SendNotificationAsync(
+                ownerId.Value,
+                "Новый комментарий",
+                message,
+                url,
+                notifId
+            );
         }
 
         return comment.Id;

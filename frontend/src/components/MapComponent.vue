@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import api from '../services/api'
 import { useAuthStore } from '../stores/auth'
+import { useAppStore, type SosSignalItem } from '../stores/app'
+import { signalRService } from '../services/signalr'
+import { resolveMediaUrl } from '../config/env'
 
 const props = defineProps<{
   season: 'enduro' | 'snowmobile'
@@ -11,6 +15,8 @@ const mapContainer = ref<HTMLElement | null>(null)
 let map: any = null
 let ymaps: any = null
 const authStore = useAuthStore()
+const appStore = useAppStore()
+const route = useRoute()
 
 // Default to Moscow, but will try geolocation
 let currentLat = 55.7558
@@ -74,6 +80,16 @@ const fetchActiveRiders = async () => {
     updateMapMarkers()
   } catch (err) {
     console.error('Failed to fetch active riders', err)
+  }
+}
+
+const fetchActiveSos = async () => {
+  try {
+    const res = await api.get('/sos/active')
+    appStore.activeSosSignals = res.data || []
+    updateMapMarkers()
+  } catch (err) {
+    console.error('Failed to fetch active SOS signals', err)
   }
 }
 
@@ -167,7 +183,7 @@ const updateMapMarkers = () => {
   activeRiders.value.forEach(rider => {
     const isStreet = rider.vehicleCategoryName === 'Дорожный мотоцикл'
     const ringColor = isStreet ? '#2196f3' : '#ff9800'
-    const avatar = rider.avatarUrl ? (rider.avatarUrl.startsWith('http') ? rider.avatarUrl : '/s3' + rider.avatarUrl) : 'https://ui-avatars.com/api/?name=' + rider.username
+    const avatar = rider.avatarUrl ? resolveMediaUrl(rider.avatarUrl) : 'https://ui-avatars.com/api/?name=' + rider.username
     const vehicleText = rider.vehicleName ? `<br>🏍️ ${rider.vehicleName}` : ''
 
     const placemark = new ymaps.Placemark([rider.latitude, rider.longitude], {
@@ -182,14 +198,61 @@ const updateMapMarkers = () => {
     })
     map.geoObjects.add(placemark)
   })
+
+  // Add Active SOS Distress Beacons
+  appStore.activeSosSignals.forEach((sos: SosSignalItem) => {
+    const sentTime = new Date(sos.createdAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+    const sourceBadge = sos.source === 'SMS' ? '📡 Офлайн SMS' : '📱 Приложение'
+    const routeUrl = `https://yandex.ru/maps/?rtext=~${sos.latitude},${sos.longitude}&rtt=auto`
+
+    const placemark = new ymaps.Placemark([sos.latitude, sos.longitude], {
+      balloonContentHeader: `<b style="color:#d61a1a;">🚨 SOS: @${sos.username}</b>`,
+      balloonContentBody: `
+        <div style="font-size:13px; line-height:1.45;">
+          <div><b>Причина:</b> ${sos.problemLabel}</div>
+          <div><b>Сообщение:</b> ${sos.message}</div>
+          <div><b>Источник:</b> ${sourceBadge}</div>
+          <div><b>Время:</b> ${sentTime}</div>
+          <div><b>Координаты:</b> ${sos.latitude.toFixed(5)}, ${sos.longitude.toFixed(5)}</div>
+          <a href="${routeUrl}" target="_blank" rel="noopener" style="display:inline-block;margin-top:8px;padding:6px 10px;background:#ff3b30;color:#fff;border-radius:6px;text-decoration:none;font-weight:bold;">Построить маршрут →</a>
+        </div>
+      `
+    }, {
+      iconLayout: 'default#imageWithContent',
+      iconImageHref: '',
+      iconContentLayout: ymaps.templateLayoutFactory.createClass(
+        `<div class="sos-map-beacon">SOS</div>`
+      ),
+      iconOffset: [-20, -20],
+      zIndex: 9999
+    })
+    map.geoObjects.add(placemark)
+  })
+}
+
+const panToQueryCoords = () => {
+  if (!map) return
+  const qLat = Number(route.query.lat)
+  const qLng = Number(route.query.lng)
+  if (Number.isFinite(qLat) && Number.isFinite(qLng) && route.query.lat !== undefined && route.query.lng !== undefined) {
+    const qZoom = Number(route.query.zoom) || 15
+    map.setCenter([qLat, qLng], qZoom)
+  }
 }
 
 const initMap = async () => {
   // Try to get user's city location before rendering map
   let centerLat = currentLat
   let centerLng = currentLng
+  let initialZoom = 10
 
-  if (authStore.isAuthenticated() && authStore.user?.username) {
+  const qLat = Number(route.query.lat)
+  const qLng = Number(route.query.lng)
+  if (Number.isFinite(qLat) && Number.isFinite(qLng) && route.query.lat !== undefined && route.query.lng !== undefined) {
+    centerLat = qLat
+    centerLng = qLng
+    initialZoom = Number(route.query.zoom) || 15
+  } else if (authStore.isAuthenticated() && authStore.user?.username) {
     try {
       const res = await api.get(`/profile/${authStore.user.username}`)
       if (res.data && res.data.cityLat) {
@@ -204,7 +267,7 @@ const initMap = async () => {
     if (!mapContainer.value) return
     map = new ymaps.Map(mapContainer.value, {
       center: [centerLat, centerLng],
-      zoom: 10,
+      zoom: initialZoom,
       controls: ['zoomControl', 'typeSelector', 'geolocationControl']
     })
     
@@ -226,10 +289,16 @@ const initMap = async () => {
 
     fetchEvents(map.getBounds())
     fetchActiveRiders()
+    fetchActiveSos()
   })
 }
 
 let activeRidersInterval: any = null
+let locationInterval: any = null
+
+const onSosChanged = () => {
+  updateMapMarkers()
+}
 
 onMounted(() => {
   fetchCategories()
@@ -243,12 +312,15 @@ onMounted(() => {
     initMap()
   }
 
-  // Geolocation and SOS tracking
+  signalRService.on('ReceiveSosAlert', onSosChanged)
+  signalRService.on('SosResolved', onSosChanged)
+
+  // Geolocation tracking
   if (navigator.geolocation && authStore.isAuthenticated()) {
     navigator.geolocation.getCurrentPosition(async (position) => {
       currentLat = position.coords.latitude
       currentLng = position.coords.longitude
-      if (map) map.setCenter([currentLat, currentLng])
+      if (map && route.query.lat === undefined) map.setCenter([currentLat, currentLng])
 
       try {
         await api.put('/profile/location', {
@@ -263,7 +335,7 @@ onMounted(() => {
     })
 
     // Track periodically every 3 minutes
-    setInterval(() => {
+    locationInterval = setInterval(() => {
       navigator.geolocation.getCurrentPosition(async (position) => {
         try {
           await api.put('/profile/location', {
@@ -285,41 +357,31 @@ onMounted(() => {
   }, 30000)
 })
 
-onUnmounted(() => {
-  if (activeRidersInterval) clearInterval(activeRidersInterval)
-})
-
-const sendSos = async () => {
-  if (!authStore.isAuthenticated()) return alert("Войдите чтобы отправить сигнал SOS")
-  
-  if (!navigator.geolocation) {
-    alert("Геолокация не поддерживается вашим браузером")
+const sendSos = () => {
+  if (!authStore.isAuthenticated()) {
+    alert('Войдите чтобы отправить сигнал SOS')
     return
   }
-
-  navigator.geolocation.getCurrentPosition(async (position) => {
-    try {
-      await api.post('/sos', {
-        latitude: position.coords.latitude,
-        longitude: position.coords.longitude,
-        message: "Мне нужна помощь!"
-      }, {
-        headers: { 'Authorization': `Bearer ${authStore.token}` }
-      })
-      alert("Сигнал бедствия успешно отправлен. Ближайшие райдеры получили уведомление.")
-    } catch (e) {
-      alert("Ошибка при отправке SOS")
-    }
-  }, () => {
-    alert("Не удалось определить местоположение для SOS")
-  })
+  appStore.showSosModal = true
 }
 
 watch(() => props.season, () => {
   updateMapMarkers()
 })
 
+watch(() => appStore.activeSosSignals.length, () => {
+  updateMapMarkers()
+})
+
+watch(() => [route.query.lat, route.query.lng, route.query.zoom], () => {
+  panToQueryCoords()
+})
+
 onUnmounted(() => {
+  if (activeRidersInterval) clearInterval(activeRidersInterval)
+  if (locationInterval) clearInterval(locationInterval)
+  signalRService.off('ReceiveSosAlert', onSosChanged)
+  signalRService.off('SosResolved', onSosChanged)
   if (map) {
     map.destroy()
   }
@@ -332,7 +394,7 @@ onUnmounted(() => {
     
     <!-- Login hint for anonymous users (non-blocking) -->
     <div v-if="!authStore.isAuthenticated()" class="auth-hint glass-panel">
-      Чтобы участвовать в покатушках и отправлять SOS, <router-link to="/login">войдите в аккаунт</router-link>.
+      Чтобы участвовать в покатушках и отправлять SOS, <router-link to="/auth/login">войдите в аккаунт</router-link>.
     </div>
 
     <button v-if="authStore.isAuthenticated()" @click="sendSos" class="sos-btn glass-panel">
@@ -340,14 +402,14 @@ onUnmounted(() => {
       🚨 SOS
     </button>
 
-    <template v-if="authStore.isAuthenticated()">
+    <div v-if="authStore.isAuthenticated()" class="map-actions">
       <button class="create-btn glass-panel" @click="showCreateForm = true; createType='spot'; setDefaultDate();">
         <span class="plus-icon">+</span> Добавить Спот
       </button>
       <router-link to="/rides/new" class="create-btn glass-panel" style="text-decoration: none; display: flex; align-items: center; justify-content: center;">
         <span class="plus-icon">+</span> Создать маршрут
       </router-link>
-    </template>
+    </div>
 
     <!-- Create Event Form Overlay -->
     <div v-if="showCreateForm" class="create-form glass-panel">
@@ -538,5 +600,81 @@ onUnmounted(() => {
 @keyframes pulse {
   0% { transform: scale(1); opacity: 1; }
   100% { transform: scale(1.5); opacity: 0; }
+}
+
+.map-actions {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.create-btn {
+  padding: 10px 14px;
+  color: #fff;
+  font-weight: 600;
+  font-size: 0.88rem;
+  border-radius: 10px;
+  cursor: pointer;
+  background: rgba(20, 23, 28, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+:deep(.sos-map-beacon) {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ff453a 0%, #b71c1c 100%);
+  border: 3px solid #ffffff;
+  color: #ffffff;
+  font-weight: 900;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 0 0 rgba(255, 59, 48, 0.85);
+  animation: beaconPulse 1.2s infinite;
+}
+
+@keyframes beaconPulse {
+  0% { box-shadow: 0 0 0 0 rgba(255, 59, 48, 0.85); }
+  70% { box-shadow: 0 0 0 18px rgba(255, 59, 48, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 59, 48, 0); }
+}
+
+@media (max-width: 768px) {
+  .map-wrapper {
+    width: 100%;
+    height: 100%;
+  }
+
+  .sos-btn {
+    display: none;
+  }
+
+  .map-actions {
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .create-btn {
+    padding: 8px 12px;
+    font-size: 0.78rem;
+  }
+
+  .create-form {
+    top: auto;
+    bottom: calc(74px + env(safe-area-inset-bottom));
+    left: 10px;
+    right: 10px;
+    width: auto;
+    max-height: 62vh;
+  }
 }
 </style>

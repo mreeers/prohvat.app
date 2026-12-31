@@ -1,5 +1,6 @@
 import * as signalR from '@microsoft/signalr'
 import { useAuthStore } from '../stores/auth'
+import { getHubUrl } from '../config/env'
 
 class SignalRService {
   private connection: signalR.HubConnection | null = null
@@ -19,7 +20,7 @@ class SignalRService {
     }
 
     this.connection = new signalR.HubConnectionBuilder()
-      .withUrl('/hubs/prohvat', {
+      .withUrl(getHubUrl(), {
         accessTokenFactory: () => token
       })
       .withAutomaticReconnect()
@@ -40,6 +41,18 @@ class SignalRService {
 
     this.connection.on('ReceiveMessage', (message: any) => {
       this.triggerEvent('ReceiveMessage', message)
+    })
+
+    this.connection.on('ReceiveSosAlert', (signal: any) => {
+      this.triggerEvent('ReceiveSosAlert', signal)
+    })
+
+    this.connection.on('ReceiveUrgentSos', (signal: any) => {
+      this.triggerEvent('ReceiveUrgentSos', signal)
+    })
+
+    this.connection.on('SosResolved', (payload: any) => {
+      this.triggerEvent('SosResolved', payload)
     })
   }
 

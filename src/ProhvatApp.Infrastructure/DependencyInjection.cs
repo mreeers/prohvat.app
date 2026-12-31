@@ -28,8 +28,6 @@ public static class DependencyInjection
         
         services.AddScoped<IFileService, MinioFileService>();
 
-        services.AddScoped<IJwtProvider, JwtProvider>();
-
         // MongoDB
         services.Configure<MongoDbSettings>(configuration.GetSection("MongoDB"));
         services.AddSingleton<MongoDbContext>();

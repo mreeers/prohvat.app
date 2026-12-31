@@ -86,13 +86,24 @@ builder.Services.AddScoped<ProhvatApp.Application.Common.Interfaces.IRealtimeNot
 // Configure Infrastructure layer (EF Core DbContext, PostGIS, Npgsql, NetTopologySuite)
 builder.Services.AddInfrastructureServices(builder.Configuration);
 
-// Add CORS to allow frontend communication
+// Add CORS to allow frontend & Capacitor mobile communication
+var defaultOrigins = new[]
+{
+    "http://localhost:8080",
+    "http://localhost:5173",
+    "http://localhost",
+    "https://localhost",
+    "capacitor://localhost"
+};
+var configuredOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
+var allowedOrigins = defaultOrigins.Concat(configuredOrigins).Distinct().ToArray();
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend",
         policy =>
         {
-            policy.WithOrigins("http://localhost:8080")
+            policy.WithOrigins(allowedOrigins)
                   .AllowAnyHeader()
                   .AllowAnyMethod()
                   .AllowCredentials();

@@ -507,9 +507,23 @@ namespace ProhvatApp.Infrastructure.Migrations
 
                     b.Property<Point>("Location")
                         .IsRequired()
-                        .HasColumnType("geometry");
+                        .HasColumnType("geography(Point, 4326)");
 
                     b.Property<string>("Message")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ProblemCode")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("RideId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Source")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -517,6 +531,12 @@ namespace ProhvatApp.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Location");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Location"), "gist");
+
+                    b.HasIndex("RideId");
 
                     b.HasIndex("UserId");
 
@@ -592,7 +612,7 @@ namespace ProhvatApp.Infrastructure.Migrations
                         .HasColumnType("boolean");
 
                     b.Property<Point>("LastKnownLocation")
-                        .HasColumnType("geometry");
+                        .HasColumnType("geography(Point, 4326)");
 
                     b.Property<DateTime?>("LocationUpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -611,6 +631,10 @@ namespace ProhvatApp.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CityId");
+
+                    b.HasIndex("LastKnownLocation");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("LastKnownLocation"), "gist");
 
                     b.HasIndex("Username")
                         .IsUnique();
@@ -1024,11 +1048,18 @@ namespace ProhvatApp.Infrastructure.Migrations
 
             modelBuilder.Entity("ProhvatApp.Domain.Entities.SosSignal", b =>
                 {
+                    b.HasOne("ProhvatApp.Domain.Entities.Ride", "Ride")
+                        .WithMany()
+                        .HasForeignKey("RideId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("ProhvatApp.Domain.Entities.User", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Ride");
 
                     b.Navigation("User");
                 });

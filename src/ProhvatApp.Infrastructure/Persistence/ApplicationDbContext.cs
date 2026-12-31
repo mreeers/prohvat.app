@@ -48,6 +48,34 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         {
             entity.HasIndex(e => e.Username).IsUnique();
             entity.HasOne(e => e.City).WithMany().HasForeignKey(e => e.CityId);
+
+            entity.Property(e => e.LastKnownLocation)
+                  .HasColumnType("geography(Point, 4326)");
+
+            entity.HasIndex(e => e.LastKnownLocation)
+                  .HasMethod("gist");
+        });
+
+        // ------------------------------
+        // SosSignal Configuration
+        // ------------------------------
+        modelBuilder.Entity<SosSignal>(entity =>
+        {
+            entity.Property(e => e.Location)
+                  .HasColumnType("geography(Point, 4326)");
+
+            entity.HasIndex(e => e.Location)
+                  .HasMethod("gist");
+
+            entity.HasOne(e => e.User)
+                  .WithMany()
+                  .HasForeignKey(e => e.UserId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(e => e.Ride)
+                  .WithMany()
+                  .HasForeignKey(e => e.RideId)
+                  .OnDelete(DeleteBehavior.SetNull);
         });
 
         // ------------------------------
