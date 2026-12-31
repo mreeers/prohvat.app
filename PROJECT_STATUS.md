@@ -29,6 +29,13 @@
 * **Real-time (SignalR):**
   * Живой приватный чат внутри покатушек (только для участников).
   * Мгновенные In-App уведомления о новых лайках и комментариях.
+  * **Live Tracking колонны в реальном времени (✅ РЕАЛИЗОВАНО):**
+    * Добавлен статус `RideStatus.InProgress = 4` (без необходимости новой миграции БД).
+    * Потокобезопасный сервис `IRideLiveTracker` / `InMemoryRideLiveTracker` (в `ProhvatApp.Application/Rides/Services/`) с хранением активных позиций, TTL-очисткой через 5 минут, записью трека с фильтром шага >=5 м и экспортом в GPX 1.1 (`InvariantCulture`).
+    * SignalR-методы `ProhvatHub`: `JoinRideTracking`, `LeaveRideTracking`, `SendRideLocation` (события `ReceiveRideLocation`, `RideMemberStoppedTracking`, `RideStatusChanged`) + троттлинг (раз в 30 сек) синхронизации `User.LastKnownLocation` в PostGIS для точности SOS 15 км в движении.
+    * REST-эндпоинты `RidesController`: `GET /api/rides/{id}/live`, `POST /api/rides/{id}/start`, `POST /api/rides/{id}/live/save-track` (сохранение записанного трека в MinIO S3 и привязкой к покатушке).
+    * Unit-тесты `RideLiveTrackerTests.cs` (проходят все тесты приложения).
+    * Фронтенд/Mobile: непрерывный GPS-вотчер `startLocationWatch` / `stopLocationWatch` (`@capacitor/geolocation` + Web fallback) в `native.ts`, персистентный Pinia store `liveRide.ts` (автореконнект SignalR, Haversine-дистанция, троттлинг 3 с / 12 м), панель запуска Live-колонны в `RideDetailModal.vue`, Live Telemetry HUD (скорость, дистанция, участники, `SOS`, `💾 GPX`, `⏹`) и зелёные маркеры колонны с линией трека на `MapComponent.vue`, автоподстановка `rideId` в `SosModal.vue`.
 
 * **Социальная лента активности (Feed - ✅ РЕАЛИЗОВАНО):**
   * CQRS-запрос `GetFeedQuery` с фильтрацией «Все записи» / «Новости друзей» и поддержкой сезонности (Лето/Зима).
@@ -145,9 +152,8 @@
   * Асинхронная обработка загружаемых изображений (ресайз, компрессия, создание превью для бортжурналов).
   * Сбор и агрегация аналитики (кто куда кликал, какие споты самые популярные).
 
-### 3. Real-time взаимодействие (SignalR / WebSockets) - **✅ ЧАСТИЧНО РЕАЛИЗОВАНО (Чат + Уведомления)**
-* **Что осталось:**
-  * Трансляция геолокации участников в реальном времени (Live Tracking) на карте во время активной покатушки.
+### 3. Real-time взаимодействие (SignalR / WebSockets) - **✅ РЕАЛИЗОВАНО (Чат + Уведомления + SOS + Live Tracking)**
+* Полностью реализована потоковая трансляция геолокации участников активного рейда через `ProhvatHub` (`RideLive_{rideId}`), запись пройденного маршрута и сохранение в GPX.
 
 ### 4. Хранение медиафайлов (MinIO / AWS S3) - **✅ РЕАЛИЗОВАНО**
 * Интегрирован `MinioFileService`. Все аватарки и фото теперь надежно сохраняются в отдельном бакете S3, что разгружает основной сервер.
@@ -176,14 +182,14 @@
 ## 📝 Что в планах на реализацию (Roadmap)
 
 ### Киллер-фичи для Мобильного приложения и Telegram Mini App:
-1. **Фирменная иконка и splash-экран PROHVAT для Android APK**, а также проверка на чистом экране BlueStacks после отключения `overlay_display_devices`.
+1. **Фирменная иконка и splash-экран PROHVAT для Android APK**, а также полировка мобильной верстки остальных экранов (`FeedView`, `GarageView`, `ProfileView`, `MessagesView`).
 2. **Telegram Mini App & Бот интеграция (СЛЕДУЮЩИЙ ШАГ):**
    * Авторизация через Telegram Login Widget / WebApp `initData`.
-   * Быстрый доступ к карте покатушек и SOS прямо из мессенджера.
+   * Быстрый доступ к карте покатушек, Live Tracking и SOS прямо из мессенджера.
    * Уведомления в Telegram-чат о сборах на покатушки, сигналах SOS, новых комментариях и друзьях.
-2. **Live Tracking (Режим реального времени в движении):**
-   * Фоновая передача GPS-координат участников во время активной покатушки в мобильном приложении.
-3. **Сборка релизных мобильных пакетов (`.apk` / `.ipa`):**
-   * Настроить иконки/сплэш-экраны и подписать Android APK (Android Studio / Gradle) и iOS (Xcode на macOS).
-   * Проверить `Sos:SmsWebhookSecret` и `Sos:SystemPhoneNumber` на проде / тестовом сервере.
+3. **Автовыдача достижений (BackgroundService, ТЗ п. 4.3):**
+   * Автоначисление ачивок «Железная задница» (трек >150 км), «Утопленник» (по триггерным словам в БЖ), «Царь гаража», «Лидер стаи».
+4. **Сборка релизных мобильных пакетов (`.apk` / `.ipa`):**
+   * Подписать Android APK (Android Studio / Gradle) и iOS (Xcode на macOS).
+   * Проверить `Sos:SmsWebhookSecret` и `Sos:SystemPhoneNumber` на тестовом сервере/проде.
 

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed, watch, nextTick } from 'vue'
+import { useRouter } from 'vue-router'
 import api from '../services/api'
 import { useAuthStore } from '../stores/auth'
+import { useLiveRideStore } from '../stores/liveRide'
 import CommentSection from './CommentSection.vue'
 import { useToast } from 'vue-toastification'
 
@@ -11,7 +13,11 @@ const props = defineProps<{
 
 const emit = defineEmits(['close', 'joined'])
 const authStore = useAuthStore()
+const liveRideStore = useLiveRideStore()
+const router = useRouter()
 const toast = useToast()
+
+const liveCountForRide = ref(0)
 
 const activeTab = ref<'info' | 'members' | 'comments' | 'reviews'>('info')
 const fullRide = ref<any>(null)
@@ -63,6 +69,14 @@ const fetchRideData = async () => {
       reviews.value = revRes.data || []
     } catch {
       reviews.value = []
+    }
+
+    // Fetch live convoy count
+    try {
+      const liveRes = await api.get(`/rides/${rideId}/live`)
+      liveCountForRide.value = Array.isArray(liveRes.data) ? liveRes.data.length : 0
+    } catch {
+      liveCountForRide.value = 0
     }
 
     // Init or update map
@@ -243,6 +257,35 @@ const submitReview = async () => {
   }
 }
 
+const isThisRideLive = computed(() => {
+  const rideId = props.ride.id || props.ride.targetId
+  return liveRideStore.activeRideId === rideId
+})
+
+const startOrWatchLive = async (broadcast: boolean) => {
+  const ride = fullRide.value || props.ride
+  const rideId = ride.id || ride.targetId
+  await liveRideStore.startLiveRide(rideId, ride.title || 'Рейд', isOrganizer.value, broadcast)
+  const startLat = ride.startLat || ride.startPoint?.y
+  const startLng = ride.startLng || ride.startPoint?.x
+  emit('close')
+  await router.push({
+    path: '/',
+    query: startLat && startLng ? { lat: String(startLat), lng: String(startLng), zoom: '14' } : undefined
+  })
+}
+
+const openLiveMap = async () => {
+  emit('close')
+  await router.push('/')
+}
+
+const stopLiveNow = async () => {
+  await liveRideStore.stopLiveRide(false)
+  liveCountForRide.value = 0
+  toast.info('Live Tracking остановлен')
+}
+
 const formatDate = (dateStr: string) => {
   if (!dateStr) return ''
   return new Date(dateStr).toLocaleString('ru-RU', {
@@ -395,12 +438,39 @@ watch(activeTab, async (val) => {
             </div>
           </div>
 
+          <!-- Live Tracking Convoy Panel -->
+          <div class="live-convoy-panel glass-panel">
+            <div class="live-convoy-info">
+              <span class="live-dot-badge" :class="{ active: liveCountForRide > 0 || isThisRideLive }">
+                {{ (liveCountForRide > 0 || isThisRideLive) ? `🟢 LIVE: ${Math.max(liveCountForRide, liveRideStore.liveCount)} в пути` : '📡 Live Tracking колонны' }}
+              </span>
+              <span class="live-convoy-hint">
+                Живые GPS-координаты участников рейда, скорость, трек и автообновление позиции для SOS.
+              </span>
+            </div>
+            <div class="live-convoy-actions">
+              <template v-if="isThisRideLive">
+                <button class="btn-live-primary" @click="openLiveMap">🗺️ Открыть карту</button>
+                <button class="btn-live-stop" @click="stopLiveNow">⏹ Стоп</button>
+              </template>
+              <template v-else>
+                <button v-if="authStore.isAuthenticated()" class="btn-live-primary" @click="startOrWatchLive(true)">
+                  🚀 Выехать в Live
+                </button>
+                <button class="btn-live-watch" @click="startOrWatchLive(false)">
+                  👁️ Наблюдать
+                </button>
+              </template>
+            </div>
+          </div>
+
           <!-- Organizer Status Control -->
           <div v-if="isOrganizer" class="organizer-controls glass-panel">
             <h4>⚙️ Управление статусом заезда</h4>
             <div class="status-row">
               <select v-model="newStatus" class="input-select">
                 <option :value="1">Запланирована</option>
+                <option :value="4">В пути (Live)</option>
                 <option :value="2">Завершена успешно</option>
                 <option :value="3">Отменена</option>
               </select>
@@ -495,6 +565,72 @@ watch(activeTab, async (val) => {
 </template>
 
 <style scoped>
+.live-convoy-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  margin: 14px 0;
+  border: 1px solid rgba(18, 183, 106, 0.35);
+  background: rgba(18, 183, 106, 0.08);
+}
+
+.live-convoy-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.live-dot-badge {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #6ce9a6;
+}
+
+.live-convoy-hint {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.live-convoy-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-live-primary {
+  background: #12b76a;
+  color: #062115;
+  border: none;
+  border-radius: 9px;
+  padding: 9px 14px;
+  font-weight: 800;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.btn-live-watch {
+  background: #1c222e;
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 9px;
+  padding: 9px 14px;
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.btn-live-stop {
+  background: #d92d20;
+  color: #fff;
+  border: none;
+  border-radius: 9px;
+  padding: 9px 14px;
+  font-weight: 800;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
 .modal-backdrop {
   position: fixed;
   top: 0;

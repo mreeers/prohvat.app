@@ -2,6 +2,7 @@
 import { ref, computed, watch } from 'vue'
 import api from '../services/api'
 import { useAuthStore } from '../stores/auth'
+import { useLiveRideStore } from '../stores/liveRide'
 import { getSosSmsPhone, setSosSmsPhone } from '../config/env'
 import {
   buildOfflineSosSms,
@@ -23,6 +24,7 @@ const emit = defineEmits<{
 }>()
 
 const authStore = useAuthStore()
+const liveRideStore = useLiveRideStore()
 
 const problemOptions = [
   { code: 'INJURY', icon: '🚑', label: 'Травма' },
@@ -133,7 +135,8 @@ const sendOnlineSos = async () => {
       latitude: lat.value,
       longitude: lng.value,
       problemCode: selectedCode.value,
-      message
+      message,
+      rideId: liveRideStore.activeRideId || undefined
     })
     emit('sosCreated', res.data)
     details.value = ''
@@ -208,6 +211,9 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
 
         <!-- New SOS Dispatch View -->
         <div v-else class="sos-body">
+          <div v-if="liveRideStore.activeRideId" class="live-ride-alert-tag">
+            📡 Активный рейд: «{{ liveRideStore.activeRideTitle }}» — оповестит всю колонну + райдеров в 15 км
+          </div>
           <div class="gps-bar">
             <div class="gps-info">
               <span v-if="gpsLoading">📡 Определяем координаты...</span>
@@ -332,6 +338,17 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
   border-radius: 50%;
   cursor: pointer;
   font-size: 1rem;
+}
+
+.live-ride-alert-tag {
+  background: rgba(18, 183, 106, 0.16);
+  border: 1px solid rgba(18, 183, 106, 0.45);
+  color: #6ce9a6;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  margin-bottom: 12px;
 }
 
 .gps-bar {

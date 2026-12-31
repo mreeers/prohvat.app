@@ -171,6 +171,98 @@ export function buildOfflineSosSms(userId: string, lat: number, lng: number, pro
   return `SOS_${compactId}_${lat.toFixed(5)}_${lng.toFixed(5)}_${problemCode.toUpperCase()}`
 }
 
+export interface LiveWatchPosition {
+  latitude: number
+  longitude: number
+  speedKmh: number | null
+  heading: number | null
+  accuracy: number | null
+  timestamp: number
+}
+
+export async function startLocationWatch(
+  onPosition: (pos: LiveWatchPosition) => void,
+  onError?: (err: any) => void
+): Promise<string> {
+  if (Capacitor.isNativePlatform()) {
+    const status = await Geolocation.checkPermissions()
+    if (status.location !== 'granted' && status.coarseLocation !== 'granted') {
+      await Geolocation.requestPermissions()
+    }
+
+    const watchId = await Geolocation.watchPosition(
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 3000
+      },
+      (position, err) => {
+        if (err) {
+          onError?.(err)
+          return
+        }
+        if (!position) return
+        const { latitude, longitude, speed, heading, accuracy } = position.coords
+        saveLastCoords(latitude, longitude)
+        onPosition({
+          latitude,
+          longitude,
+          speedKmh: typeof speed === 'number' && speed >= 0 ? speed * 3.6 : null,
+          heading: typeof heading === 'number' ? heading : null,
+          accuracy: typeof accuracy === 'number' ? accuracy : null,
+          timestamp: position.timestamp || Date.now()
+        })
+      }
+    )
+
+    return watchId
+  }
+
+  if (!navigator.geolocation) {
+    throw new Error('Геолокация не поддерживается вашим устройством')
+  }
+
+  const webId = navigator.geolocation.watchPosition(
+    (position) => {
+      const { latitude, longitude, speed, heading, accuracy } = position.coords
+      saveLastCoords(latitude, longitude)
+      onPosition({
+        latitude,
+        longitude,
+        speedKmh: typeof speed === 'number' && speed >= 0 ? speed * 3.6 : null,
+        heading: typeof heading === 'number' ? heading : null,
+        accuracy: typeof accuracy === 'number' ? accuracy : null,
+        timestamp: position.timestamp || Date.now()
+      })
+    },
+    (err) => onError?.(err),
+    {
+      enableHighAccuracy: true,
+      timeout: 10000,
+      maximumAge: 3000
+    }
+  )
+
+  return `web:${webId}`
+}
+
+export async function stopLocationWatch(watchId: string): Promise<void> {
+  if (!watchId) return
+  if (watchId.startsWith('web:')) {
+    const id = Number(watchId.slice(4))
+    if (!Number.isNaN(id)) {
+      navigator.geolocation?.clearWatch(id)
+    }
+    return
+  }
+
+  try {
+    await Geolocation.clearWatch({ id: watchId })
+  } catch {
+    // ignore cleanup errors
+  }
+}
+
 export function openSmsComposer(phone: string, body: string): void {
   const separator = Capacitor.getPlatform() === 'ios' ? '&' : '?'
   window.location.href = `sms:${phone}${separator}body=${encodeURIComponent(body)}`

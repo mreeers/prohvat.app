@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import api from '../services/api'
 import { useAuthStore } from '../stores/auth'
 import { useAppStore, type SosSignalItem } from '../stores/app'
+import { useLiveRideStore, type LiveRiderPosition } from '../stores/liveRide'
 import { signalRService } from '../services/signalr'
 import { resolveMediaUrl } from '../config/env'
 import { getBestPosition } from '../services/native'
@@ -18,6 +19,7 @@ let map: any = null
 let ymaps: any = null
 const authStore = useAuthStore()
 const appStore = useAppStore()
+const liveRideStore = useLiveRideStore()
 const route = useRoute()
 
 // Default to Moscow, will try geolocation
@@ -278,6 +280,53 @@ const updateMapMarkers = () => {
     map.geoObjects.add(placemark)
   })
 
+  // Active Live Convoy Trail Polyline
+  if (liveRideStore.myTrail.length >= 2) {
+    const trailPolyline = new ymaps.Polyline(liveRideStore.myTrail, {
+      hintContent: `Пройдено: ${liveRideStore.myDistanceKm.toFixed(1)} км`
+    }, {
+      strokeColor: '#12b76a',
+      strokeWidth: 4,
+      strokeOpacity: 0.92
+    })
+    map.geoObjects.add(trailPolyline)
+  }
+
+  // Active Live Convoy Riders
+  liveRideStore.liveRidersList.forEach((rider: LiveRiderPosition) => {
+    const isMe = rider.userId === authStore.user?.userId
+    const ringColor = isMe ? '#ff5a1f' : '#12b76a'
+    const speedNum = Math.round(rider.speedKmh || 0)
+    const speedChip = speedNum > 0 ? `${speedNum} км/ч` : 'LIVE'
+    const avatar = rider.avatarUrl
+      ? resolveMediaUrl(rider.avatarUrl)
+      : 'https://ui-avatars.com/api/?name=' + rider.username
+    const timeStr = new Date(rider.updatedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+
+    const placemark = new ymaps.Placemark([rider.latitude, rider.longitude], {
+      balloonContentHeader: `<b>🟢 @${rider.username} (LIVE)</b>`,
+      balloonContentBody: `
+        <div style="font-size:13px;line-height:1.45;">
+          ${rider.vehicleName ? `<div><b>Техника:</b> ${rider.vehicleName}</div>` : ''}
+          <div><b>Скорость:</b> ${speedNum} км/ч</div>
+          <div><b>Обновлено:</b> ${timeStr}</div>
+        </div>
+      `
+    }, {
+      iconLayout: 'default#imageWithContent',
+      iconImageHref: '',
+      iconContentLayout: ymaps.templateLayoutFactory.createClass(
+        `<div class="live-rider-pin">
+           <div class="live-rider-ring" style="border-color:${ringColor};background-image:url('${avatar}');"></div>
+           <div class="live-rider-speed" style="background:${ringColor};">${speedChip}</div>
+         </div>`
+      ),
+      iconOffset: [-20, -20],
+      zIndex: 9000
+    })
+    map.geoObjects.add(placemark)
+  })
+
   // Active SOS Distress Beacons
   appStore.activeSosSignals.forEach((sos: SosSignalItem) => {
     const sentTime = new Date(sos.createdAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
@@ -457,6 +506,25 @@ watch(() => appStore.activeSosSignals.length, () => {
   updateMapMarkers()
 })
 
+watch(() => liveRideStore.liveRiders, () => {
+  updateMapMarkers()
+}, { deep: true })
+
+watch(() => liveRideStore.myTrail.length, () => {
+  updateMapMarkers()
+})
+
+const saveAndStopLive = async () => {
+  const saved = await liveRideStore.stopLiveRide(true)
+  if (saved) {
+    alert('GPX-трек успешно сохранён в карточку покатушки!')
+  }
+}
+
+const stopLiveOnly = async () => {
+  await liveRideStore.stopLiveRide(false)
+}
+
 watch(() => [route.query.lat, route.query.lng, route.query.zoom], () => {
   panToQueryCoords()
 })
@@ -508,6 +576,32 @@ onUnmounted(() => {
           <button class="tac-action-btn" @click="openCreateSpot">+ Спот</button>
           <router-link to="/rides/new" class="tac-action-btn primary">+ Рейд</router-link>
         </template>
+      </div>
+    </div>
+
+    <!-- Live Convoy Telemetry HUD -->
+    <div v-if="liveRideStore.activeRideId" class="live-hud-bar">
+      <div class="live-hud-left">
+        <span class="live-hud-dot"></span>
+        <div class="live-hud-info">
+          <span class="live-hud-title">{{ liveRideStore.activeRideTitle }}</span>
+          <span class="live-hud-stats">
+            ⚡ {{ Math.round(liveRideStore.mySpeedKmh) }} км/ч · 📏 {{ liveRideStore.myDistanceKm.toFixed(1) }} км · 👥 {{ liveRideStore.liveCount }}
+            <span v-if="liveRideStore.gpsError" class="hud-err">· {{ liveRideStore.gpsError }}</span>
+          </span>
+        </div>
+      </div>
+      <div class="live-hud-actions">
+        <button class="hud-btn sos" @click="appStore.showSosModal = true">SOS</button>
+        <button
+          v-if="liveRideStore.isOrganizer && liveRideStore.myTrail.length >= 2"
+          class="hud-btn save"
+          :disabled="liveRideStore.savingTrack"
+          @click="saveAndStopLive"
+        >
+          💾 GPX
+        </button>
+        <button class="hud-btn stop" @click="stopLiveOnly">⏹</button>
       </div>
     </div>
 
@@ -668,8 +762,22 @@ onUnmounted(() => {
 
           <!-- Riders -->
           <template v-else-if="activeTab === 'riders'">
-            <div v-if="activeRiders.length === 0" class="empty-state">
+            <div v-if="liveRideStore.liveRidersList.length === 0 && activeRiders.length === 0" class="empty-state">
               <p>Сейчас на карте нет активных райдеров.</p>
+            </div>
+            <div
+              v-for="lr in liveRideStore.liveRidersList"
+              :key="`live-${lr.userId}`"
+              class="tac-item-card live-rider-card"
+              @click="focusOnMap(lr.latitude, lr.longitude, 15)"
+            >
+              <div class="item-top">
+                <span class="item-title">🟢 @{{ lr.username }}</span>
+                <span class="item-badge live-badge">{{ Math.round(lr.speedKmh || 0) }} км/ч · LIVE</span>
+              </div>
+              <div class="item-meta">
+                {{ lr.vehicleName ? `🏍️ ${lr.vehicleName}` : 'В колонне активного рейда' }}
+              </div>
             </div>
             <div
               v-for="rider in activeRiders"
@@ -1196,6 +1304,135 @@ onUnmounted(() => {
   0% { box-shadow: 0 0 0 0 rgba(240, 68, 56, 0.85); }
   70% { box-shadow: 0 0 0 18px rgba(240, 68, 56, 0); }
   100% { box-shadow: 0 0 0 0 rgba(240, 68, 56, 0); }
+}
+
+/* Live Convoy Telemetry HUD */
+.live-hud-bar {
+  position: absolute;
+  top: 66px;
+  left: 10px;
+  right: 10px;
+  z-index: 940;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: #0d1f18;
+  border: 1px solid rgba(18, 183, 106, 0.55);
+  border-radius: 12px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+}
+
+.live-hud-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.live-hud-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #12b76a;
+  box-shadow: 0 0 10px #12b76a;
+  flex-shrink: 0;
+}
+
+.live-hud-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.live-hud-title {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #6ce9a6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.live-hud-stats {
+  font-size: 0.75rem;
+  color: #e4e7ec;
+  font-weight: 600;
+}
+
+.hud-err {
+  color: #fda29b;
+}
+
+.live-hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.hud-btn {
+  border: none;
+  border-radius: 7px;
+  padding: 6px 9px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.hud-btn.sos {
+  background: #d92d20;
+  color: #fff;
+}
+
+.hud-btn.save {
+  background: #12b76a;
+  color: #062115;
+}
+
+.hud-btn.stop {
+  background: #1c222e;
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.tac-item-card.live-rider-card {
+  border-left-color: #12b76a;
+}
+
+.item-badge.live-badge {
+  color: #6ce9a6;
+  border-color: rgba(18, 183, 106, 0.45);
+}
+
+:deep(.live-rider-pin) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+:deep(.live-rider-ring) {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 3px solid #12b76a;
+  background-size: cover;
+  background-position: center;
+  background-color: #141820;
+  box-shadow: 0 0 0 4px rgba(18, 183, 106, 0.28);
+}
+
+:deep(.live-rider-speed) {
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: #0b0e13;
+  font-size: 10px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
 }
 
 @media (max-width: 768px) {

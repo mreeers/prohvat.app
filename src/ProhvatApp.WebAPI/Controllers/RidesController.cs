@@ -1,19 +1,25 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Security.Claims;
+using System.Text;
 using System.Threading.Tasks;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
+using ProhvatApp.Application.Common.Interfaces;
 using ProhvatApp.Application.Rides.Commands;
+using ProhvatApp.Application.Rides.Commands.UploadRideGpx;
+using ProhvatApp.Application.Rides.DTOs;
 using ProhvatApp.Application.Rides.Queries;
-using ProhvatApp.Application.Rides.Queries.GetMyRides;
 using ProhvatApp.Application.Rides.Queries.GetFeed;
 using ProhvatApp.Application.Rides.Queries.GetMembers;
-using ProhvatApp.Application.Rides.Commands.UploadRideGpx;
+using ProhvatApp.Application.Rides.Queries.GetMyRides;
 using ProhvatApp.Application.Rides.Queries.GetRideById;
 using ProhvatApp.Domain.Enums;
-using Microsoft.AspNetCore.Http;
+using ProhvatApp.WebAPI.Hubs;
 
 namespace ProhvatApp.WebAPI.Controllers;
 
@@ -22,10 +28,17 @@ namespace ProhvatApp.WebAPI.Controllers;
 public class RidesController : ControllerBase
 {
     private readonly IMediator _mediator;
+    private readonly IRideLiveTracker _liveTracker;
+    private readonly IHubContext<ProhvatHub> _hubContext;
 
-    public RidesController(IMediator mediator)
+    public RidesController(
+        IMediator mediator,
+        IRideLiveTracker liveTracker,
+        IHubContext<ProhvatHub> hubContext)
     {
         _mediator = mediator;
+        _liveTracker = liveTracker;
+        _hubContext = hubContext;
     }
 
     [HttpGet("{id}")]
@@ -42,6 +55,83 @@ public class RidesController : ControllerBase
         var ride = await _mediator.Send(new GetRideByIdQuery(id, currentUserId));
         if (ride == null) return NotFound();
         return Ok(ride);
+    }
+
+    [HttpGet("{id:guid}/live")]
+    [AllowAnonymous]
+    public IActionResult GetLivePositions(Guid id)
+    {
+        var positions = _liveTracker.GetActivePositions(id);
+        return Ok(positions);
+    }
+
+    [Authorize]
+    [HttpPost("{id:guid}/start")]
+    public async Task<IActionResult> StartRide(Guid id)
+    {
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userIdStr, out var userId)) return Unauthorized();
+
+        try
+        {
+            await _mediator.Send(new CompleteRideCommand(id, userId, RideStatus.InProgress, null));
+            await _hubContext.Clients.Group($"RideLive_{id}").SendAsync("RideStatusChanged", new
+            {
+                RideId = id,
+                Status = (int)RideStatus.InProgress
+            });
+            return Ok(new { RideId = id, Status = RideStatus.InProgress });
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+    }
+
+    [Authorize]
+    [HttpPost("{id:guid}/live/save-track")]
+    public async Task<IActionResult> SaveLiveTrack(Guid id, [FromBody] SaveLiveTrackRequest? request)
+    {
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userIdStr, out var userId)) return Unauthorized();
+
+        var points = request?.Points != null && request.Points.Count >= 2
+            ? request.Points
+            : new List<GpxPointDto>(_liveTracker.GetRiderTrail(id, userId));
+
+        if (points.Count < 2)
+        {
+            return BadRequest(new { Error = "Недостаточно точек маршрута для сохранения GPX (нужно минимум 2)." });
+        }
+
+        var ride = await _mediator.Send(new GetRideByIdQuery(id, userId));
+        if (ride == null) return NotFound();
+
+        var gpxXml = _liveTracker.BuildGpxFromPoints(ride.Title, points);
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(gpxXml));
+
+        try
+        {
+            var result = await _mediator.Send(new UploadRideGpxCommand(
+                id,
+                userId,
+                stream,
+                $"live-track-{id:N}.gpx",
+                "application/gpx+xml"));
+            return Ok(result);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound();
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
     }
 
     [HttpGet("bounds")]
@@ -130,13 +220,13 @@ public class RidesController : ControllerBase
     {
         var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
         var command = new JoinRideCommand(id, userId);
-        
-        try 
+
+        try
         {
             await _mediator.Send(command);
             return Ok();
         }
-        catch(Exception ex)
+        catch (Exception ex)
         {
             return BadRequest(new { Error = ex.Message });
         }
@@ -172,9 +262,14 @@ public class RidesController : ControllerBase
         try
         {
             await _mediator.Send(command);
+            await _hubContext.Clients.Group($"RideLive_{id}").SendAsync("RideStatusChanged", new
+            {
+                RideId = id,
+                Status = request.Status
+            });
             return Ok();
         }
-        catch(UnauthorizedAccessException)
+        catch (UnauthorizedAccessException)
         {
             return Forbid();
         }
@@ -185,6 +280,11 @@ public class UpdateRideStatusRequest
 {
     public int Status { get; set; }
     public string? Report { get; set; }
+}
+
+public class SaveLiveTrackRequest
+{
+    public List<GpxPointDto>? Points { get; set; }
 }
 
 public class CreateRideRequest
