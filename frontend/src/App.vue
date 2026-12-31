@@ -17,6 +17,9 @@ const isMapRoute = computed(() => {
   return ['home', 'map-users', 'map-spots'].includes(route.name as string)
 })
 
+const seasonClass = computed(() => `season-${appStore.currentSeason}`)
+const seasonBadgeLabel = computed(() => appStore.currentSeason === 'enduro' ? 'ЭНДУРО' : 'ЗИМА')
+
 const showNotifications = ref(false)
 const showMobileMenu = ref(false)
 const notifications = ref<any[]>([])
@@ -27,6 +30,15 @@ const activeMySos = computed<SosSignalItem | null>(() => {
   if (!uid) return null
   return appStore.activeSosSignals.find(s => s.userId === uid && s.isActive) || null
 })
+
+watch(
+  () => appStore.currentSeason,
+  (season) => {
+    document.documentElement.classList.remove('season-enduro', 'season-snowmobile')
+    document.documentElement.classList.add(`season-${season}`)
+  },
+  { immediate: true }
+)
 
 const handleLogout = () => {
   authStore.logout()
@@ -153,12 +165,15 @@ watch(() => authStore.token, (newToken) => {
 </script>
 
 <template>
-  <div class="app-container">
-    <!-- Top Fixed Header -->
-    <header class="top-header glass-panel">
+  <div :class="['app-container', seasonClass]">
+    <!-- Top Fixed Header (Matte Dark Carbon) -->
+    <header class="top-header">
       <div class="header-content">
-        <div class="logo" @click="router.push('/')" style="cursor: pointer;">
-          <span class="prohvat">PROHVAT</span><span class="dot">.</span>APP
+        <div class="brand-group" @click="router.push('/')">
+          <div class="logo">
+            <span class="prohvat">PROHVAT</span><span class="dot">.</span>APP
+          </div>
+          <span class="season-pill">{{ seasonBadgeLabel }}</span>
         </div>
 
         <div class="header-right">
@@ -184,7 +199,7 @@ watch(() => authStore.token, (newToken) => {
               </button>
               <div v-if="showNotifications" class="notifications-dropdown glass-panel">
                 <h4 style="margin: 0 0 10px 0; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 5px;">Уведомления</h4>
-                <div v-if="notifications.length === 0" style="color:#aaa; font-size:0.9em;">Нет новых уведомлений</div>
+                <div v-if="notifications.length === 0" style="color:#98a2b3; font-size:0.9em;">Нет новых уведомлений</div>
                 <div v-for="n in notifications" :key="n.id" class="notif-item" :class="{ unread: !n.isRead }" @click="readNotification(n)">
                   {{ n.message }}
                 </div>
@@ -223,7 +238,7 @@ watch(() => authStore.token, (newToken) => {
 
     <!-- Main Page Layout -->
     <div :class="['page-layout', { 'full-width': isMapRoute }]">
-      <!-- Left Sidebar (Desktop VK Style) -->
+      <!-- Left Sidebar (Desktop) -->
       <aside class="sidebar" v-if="authStore.isAuthenticated()">
         <nav class="sidebar-nav">
           <router-link :to="`/profile/${authStore.user?.username}`" class="sidebar-link">
@@ -263,8 +278,8 @@ watch(() => authStore.token, (newToken) => {
       </main>
     </div>
 
-    <!-- Mobile Bottom Navigation Bar -->
-    <nav class="mobile-bottom-nav" v-if="authStore.isAuthenticated()">
+    <!-- Mobile Bottom Navigation Bar (always visible on <=768px, including guests) -->
+    <nav class="mobile-bottom-nav">
       <router-link to="/" class="mobile-nav-item" :class="{ active: isMapRoute }">
         <span class="m-icon">🗺️</span>
         <span>Карта</span>
@@ -280,15 +295,32 @@ watch(() => authStore.token, (newToken) => {
         <span class="m-icon">🏍️</span>
         <span>Гараж</span>
       </router-link>
-      <button class="mobile-nav-item" :class="{ active: showMobileMenu }" @click="showMobileMenu = !showMobileMenu">
+      <button
+        v-if="authStore.isAuthenticated()"
+        class="mobile-nav-item"
+        :class="{ active: showMobileMenu }"
+        @click="showMobileMenu = !showMobileMenu"
+      >
         <span class="m-icon">☰</span>
         <span>Меню</span>
       </button>
+      <router-link
+        v-else
+        to="/auth/login"
+        class="mobile-nav-item"
+        :class="{ active: route.path.startsWith('/auth') }"
+      >
+        <span class="m-icon">👤</span>
+        <span>Войти</span>
+      </router-link>
     </nav>
 
     <!-- Mobile Drawer Menu -->
-    <div v-if="showMobileMenu" class="mobile-menu-overlay" @click.self="showMobileMenu = false">
+    <div v-if="showMobileMenu && authStore.isAuthenticated()" class="mobile-menu-overlay" @click.self="showMobileMenu = false">
       <div class="mobile-menu-sheet glass-panel">
+        <div class="sheet-handle-row">
+          <span class="sheet-handle"></span>
+        </div>
         <div class="mobile-menu-grid">
           <router-link :to="`/profile/${authStore.user?.username}`" class="sheet-link" @click="showMobileMenu = false">
             👤 Моя страница
@@ -333,6 +365,7 @@ watch(() => authStore.token, (newToken) => {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  background: var(--bg-dark);
 }
 
 /* Header */
@@ -344,12 +377,8 @@ watch(() => authStore.token, (newToken) => {
   height: calc(56px + env(safe-area-inset-top));
   padding-top: env(safe-area-inset-top);
   z-index: 1000;
-  border-radius: 0;
-  border-top: none;
-  border-left: none;
-  border-right: none;
-  border-bottom: var(--border-glass);
-  background: rgba(15, 17, 21, 0.88);
+  background: #0b0e13;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .header-content {
@@ -362,41 +391,61 @@ watch(() => authStore.token, (newToken) => {
   padding: 0 16px;
 }
 
+.brand-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
 .logo {
   font-family: var(--font-heading);
   font-weight: 800;
-  font-size: 1.5rem;
-  letter-spacing: -1px;
+  font-size: 1.45rem;
+  letter-spacing: -0.04em;
 }
 
 .prohvat { color: var(--text-primary); }
 .dot { color: var(--accent-primary); }
 
+.season-pill {
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--accent-primary);
+  color: var(--accent-primary);
+}
+
 .header-right {
   display: flex;
-  gap: 12px;
+  gap: 10px;
   align-items: center;
 }
 
 .login-header-btn {
   padding: 8px 16px;
+  font-size: 0.88rem;
   text-decoration: none;
+  border-radius: 8px;
 }
 
 .header-sos-btn {
-  background: rgba(255, 45, 32, 0.85);
+  background: #d92d20;
   color: #fff;
-  border: 1px solid #ff5549;
-  border-radius: 999px;
+  border: 1px solid #f04438;
+  border-radius: 8px;
   padding: 6px 14px;
   font-size: 0.82rem;
   font-weight: 800;
   cursor: pointer;
-  box-shadow: 0 0 12px rgba(255, 45, 32, 0.45);
+  letter-spacing: 0.03em;
   transition: transform 0.15s ease;
 }
 .header-sos-btn:hover {
-  transform: scale(1.05);
+  transform: scale(1.04);
 }
 .header-sos-btn.active {
   animation: pulseSos 1.2s infinite;
@@ -409,10 +458,10 @@ watch(() => authStore.token, (newToken) => {
   left: 0;
   right: 0;
   z-index: 1500;
-  background: linear-gradient(90deg, rgba(200, 20, 20, 0.96), rgba(255, 59, 48, 0.96));
+  background: linear-gradient(90deg, #b42318, #d92d20);
   color: #fff;
   border-bottom: 1px solid rgba(255, 255, 255, 0.25);
-  box-shadow: 0 6px 24px rgba(255, 0, 0, 0.4);
+  box-shadow: 0 6px 24px rgba(217, 45, 32, 0.45);
 }
 
 .urgent-sos-content {
@@ -438,7 +487,7 @@ watch(() => authStore.token, (newToken) => {
 
 .urgent-map-btn {
   background: #fff;
-  color: #b71c1c;
+  color: #b42318;
   border: none;
   border-radius: 8px;
   padding: 6px 12px;
@@ -465,7 +514,6 @@ watch(() => authStore.token, (newToken) => {
   padding: 0 16px;
   width: 100%;
   gap: 24px;
-  transition: all 0.3s ease;
 }
 
 .page-layout.full-width {
@@ -500,21 +548,21 @@ watch(() => authStore.token, (newToken) => {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 12px;
+  padding: 9px 12px;
   color: var(--text-primary);
   text-decoration: none;
   font-size: 0.95rem;
-  border-radius: 6px;
-  transition: all 0.2s ease;
+  border-radius: 8px;
+  transition: background 0.15s ease;
 }
 
 .sidebar-link:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--bg-surface-elevated);
 }
 
 .sidebar-link.router-link-active {
-  background: rgba(255, 255, 255, 0.1);
-  font-weight: 600;
+  background: var(--bg-surface-elevated);
+  font-weight: 700;
   border-left: 3px solid var(--accent-primary);
 }
 
@@ -539,91 +587,78 @@ watch(() => authStore.token, (newToken) => {
 
 /* Shared Header UI Elements */
 .icon-btn {
-  background: none;
-  border: none;
+  background: var(--bg-surface-elevated);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   cursor: pointer;
-  font-size: 1.2rem;
+  font-size: 1.1rem;
   color: white;
   padding: 6px 10px;
   border-radius: 8px;
   position: relative;
-  transition: background 0.2s;
 }
-.icon-btn:hover { background: rgba(255,255,255,0.1); }
 
 .profile-nav-link {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 12px;
-  background: rgba(255,255,255,0.08);
+  padding: 4px 10px;
+  background: var(--bg-surface-elevated);
   border-radius: 20px;
-  border: 1px solid rgba(255,255,255,0.15);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   text-decoration: none !important;
   color: white !important;
   font-size: 0.875rem;
   font-weight: 600;
-  transition: all 0.2s;
-}
-.profile-nav-link:hover {
-  background: rgba(255,255,255,0.15) !important;
-  border-color: var(--accent-primary);
-  color: white !important;
 }
 
 .avatar-mini {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+  background: var(--accent-primary);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 0.8rem;
-  font-weight: 700;
-  color: white;
+  font-weight: 800;
+  color: #fff;
   flex-shrink: 0;
 }
 
 .logout-btn {
   background: transparent;
-  border: 1px solid rgba(255,255,255,0.2);
-  color: rgba(255,255,255,0.7);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: var(--text-muted);
   padding: 6px 14px;
   border-radius: 8px;
   cursor: pointer;
   font-size: 0.85rem;
-  transition: all 0.2s;
-}
-.logout-btn:hover {
-  background: rgba(255,77,0,0.2);
-  border-color: var(--accent-primary);
-  color: white;
 }
 
 .notif-wrapper { position: relative; }
 
 .badge {
   position: absolute;
-  top: -2px;
-  right: -2px;
+  top: -4px;
+  right: -4px;
   background: var(--accent-primary);
   color: white;
   border-radius: 50%;
-  padding: 2px 6px;
-  font-size: 0.7rem;
-  font-weight: bold;
+  padding: 1px 6px;
+  font-size: 0.68rem;
+  font-weight: 800;
 }
 
 .notifications-dropdown {
   position: absolute;
-  top: 45px;
-  right: -10px;
+  top: 46px;
+  right: 0;
   width: 300px;
   max-height: 400px;
   overflow-y: auto;
   z-index: 2000;
   padding: 16px;
+  background: #141820;
 }
 
 .notif-item {
@@ -631,19 +666,13 @@ watch(() => authStore.token, (newToken) => {
   border-radius: 8px;
   margin-bottom: 8px;
   cursor: pointer;
-  background: rgba(0,0,0,0.3);
-  font-size: 0.9em;
+  background: var(--bg-surface-elevated);
+  font-size: 0.88em;
   color: white;
-  transition: background 0.2s;
-}
-
-.notif-item:hover {
-  background: rgba(255,255,255,0.1);
 }
 
 .notif-item.unread {
   border-left: 3px solid var(--accent-primary);
-  background: rgba(255,77,0, 0.1);
 }
 
 /* Mobile Bottom Nav & Drawer (hidden on desktop) */
@@ -660,17 +689,40 @@ watch(() => authStore.token, (newToken) => {
     display: none;
   }
 
-  .logo {
-    font-size: 1.25rem;
+  .top-header {
+    height: calc(52px + env(safe-area-inset-top));
   }
 
-  .page-layout {
-    margin: calc(68px + env(safe-area-inset-top)) auto 0 auto;
+  .header-content {
+    height: 52px;
     padding: 0 12px;
   }
 
+  .urgent-sos-banner {
+    top: calc(52px + env(safe-area-inset-top));
+  }
+
+  .logo {
+    font-size: 1.2rem;
+  }
+
+  .login-header-btn {
+    padding: 6px 12px;
+    font-size: 0.82rem;
+  }
+
+  .page-layout {
+    margin: calc(64px + env(safe-area-inset-top)) auto 0 auto;
+    padding: 0 12px;
+  }
+
+  .page-layout.full-width {
+    margin-top: calc(52px + env(safe-area-inset-top));
+    padding: 0;
+  }
+
   .content {
-    padding-bottom: calc(86px + env(safe-area-inset-bottom));
+    padding-bottom: calc(82px + env(safe-area-inset-bottom));
   }
 
   .mobile-bottom-nav {
@@ -681,11 +733,10 @@ watch(() => authStore.token, (newToken) => {
     left: 0;
     right: 0;
     bottom: 0;
-    height: calc(64px + env(safe-area-inset-bottom));
+    height: calc(66px + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom);
-    background: rgba(15, 17, 21, 0.94);
-    backdrop-filter: blur(18px);
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    background: #0f131a;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
     z-index: 1400;
   }
 
@@ -694,14 +745,15 @@ watch(() => authStore.token, (newToken) => {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2px;
+    gap: 3px;
     color: var(--text-muted);
     text-decoration: none;
     background: none;
     border: none;
-    font-size: 0.7rem;
-    font-weight: 600;
-    min-width: 56px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    min-width: 58px;
+    padding: 6px 4px;
     cursor: pointer;
   }
 
@@ -710,22 +762,22 @@ watch(() => authStore.token, (newToken) => {
   }
 
   .m-icon {
-    font-size: 1.25rem;
+    font-size: 1.28rem;
     line-height: 1;
   }
 
   .mobile-sos-fab {
-    width: 60px;
-    height: 60px;
+    width: 62px;
+    height: 62px;
     border-radius: 50%;
     margin-top: -22px;
-    background: linear-gradient(135deg, #ff3b30, #c61a1a);
+    background: linear-gradient(145deg, #f04438, #b42318);
     color: #fff;
-    border: 3px solid #0f1115;
+    border: 4px solid #0b0e13;
     font-weight: 900;
-    font-size: 0.95rem;
-    letter-spacing: 0.04em;
-    box-shadow: 0 4px 20px rgba(255, 45, 32, 0.65);
+    font-size: 0.96rem;
+    letter-spacing: 0.05em;
+    box-shadow: 0 6px 18px rgba(217, 45, 32, 0.6);
     cursor: pointer;
   }
 
@@ -738,16 +790,30 @@ watch(() => authStore.token, (newToken) => {
     align-items: flex-end;
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.55);
+    background: rgba(5, 7, 10, 0.72);
     z-index: 1600;
-    padding-bottom: calc(64px + env(safe-area-inset-bottom));
+    padding-bottom: calc(66px + env(safe-area-inset-bottom));
   }
 
   .mobile-menu-sheet {
     width: 100%;
-    border-radius: 20px 20px 0 0;
-    padding: 16px;
-    background: rgba(18, 20, 26, 0.97);
+    border-radius: 18px 18px 0 0;
+    padding: 10px 14px 16px 14px;
+    background: #141820;
+    border-top: 1px solid rgba(255, 255, 255, 0.16);
+  }
+
+  .sheet-handle-row {
+    display: flex;
+    justify-content: center;
+    padding-bottom: 12px;
+  }
+
+  .sheet-handle {
+    width: 40px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.25);
   }
 
   .mobile-menu-grid {
@@ -760,30 +826,30 @@ watch(() => authStore.token, (newToken) => {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 12px 14px;
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.06);
+    padding: 13px 14px;
+    border-radius: 10px;
+    background: var(--bg-surface-elevated);
     color: #fff;
     text-decoration: none;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.1);
     font-size: 0.9rem;
-    font-weight: 600;
+    font-weight: 700;
     cursor: pointer;
   }
 
   .logout-sheet {
-    color: #ff8c86;
+    color: #fda29b;
   }
 
   .notifications-dropdown {
-    right: -40px;
+    right: -36px;
     width: min(300px, calc(100vw - 24px));
   }
 }
 
 @keyframes pulseSos {
-  0% { box-shadow: 0 0 0 0 rgba(255, 59, 48, 0.75); }
-  70% { box-shadow: 0 0 0 12px rgba(255, 59, 48, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(255, 59, 48, 0); }
+  0% { box-shadow: 0 0 0 0 rgba(240, 68, 56, 0.75); }
+  70% { box-shadow: 0 0 0 12px rgba(240, 68, 56, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(240, 68, 56, 0); }
 }
 </style>

@@ -47,9 +47,12 @@ export function getCachedCoords(): PositionResult | null {
 export async function configureNativeShell(): Promise<void> {
   if (!Capacitor.isNativePlatform()) return
 
+  document.documentElement.classList.add('native-app')
+
   try {
+    await StatusBar.setOverlaysWebView({ overlay: false })
     await StatusBar.setStyle({ style: Style.Dark })
-    await StatusBar.setBackgroundColor({ color: '#0f1115' })
+    await StatusBar.setBackgroundColor({ color: '#0b0e13' })
   } catch {
     // ignore if unsupported
   }

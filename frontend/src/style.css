@@ -1,35 +1,45 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@400;600;800&display=swap');
 
-:root {
+:root,
+.season-enduro {
   /* Core Variables */
   --font-body: 'Inter', sans-serif;
   --font-heading: 'Outfit', sans-serif;
 
-  /* Theme: Dark Premium / Carbon */
-  --bg-dark: #0f1115;
-  --bg-card: rgba(26, 29, 36, 0.7);
-  --bg-glass: rgba(20, 23, 28, 0.4);
-  
-  /* Accents */
-  --accent-primary: #ff4d00; /* Vibrant Orange for action/extreme */
-  --accent-secondary: #00d2ff; /* Ice Blue for Snowmobile */
-  --accent-glow: rgba(255, 77, 0, 0.3);
+  /* Theme: Tactical Off-road / Matte Dark Carbon */
+  --bg-dark: #0b0e13;
+  --bg-card: #141820;
+  --bg-surface: #141820;
+  --bg-surface-elevated: #1c222e;
+  --bg-glass: #141820;
+
+  /* Accents (Summer / Enduro default) */
+  --accent-primary: #ff5a1f;
+  --accent-secondary: #00c8ff;
+  --accent-glow: rgba(255, 90, 31, 0.35);
 
   /* Typography */
   --text-primary: #ffffff;
-  --text-muted: #9499a3;
+  --text-muted: #98a2b3;
 
-  /* Glassmorphism */
-  --blur-md: blur(12px);
-  --blur-lg: blur(24px);
-  --border-glass: 1px solid rgba(255, 255, 255, 0.08);
-  --shadow-neon: 0 4px 30px var(--accent-glow);
+  /* Tactical Borders & Elevation (no buggy blur on mobile WebView) */
+  --blur-md: none;
+  --blur-lg: none;
+  --border-glass: 1px solid rgba(255, 255, 255, 0.1);
+  --border-strong: 1px solid rgba(255, 255, 255, 0.16);
+  --shadow-neon: 0 4px 20px var(--accent-glow);
+}
+
+.season-snowmobile {
+  --accent-primary: #00c8ff;
+  --accent-glow: rgba(0, 200, 255, 0.35);
 }
 
 * {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -48,14 +58,12 @@ h1, h2, h3, h4, h5, h6 {
   letter-spacing: -0.02em;
 }
 
-/* Glass Panel Utility */
+/* Matte Dark Carbon Panel (replaces buggy backdrop-filter glassmorphism) */
 .glass-panel {
   background: var(--bg-card);
-  backdrop-filter: var(--blur-md);
-  -webkit-backdrop-filter: var(--blur-md);
   border: var(--border-glass);
-  border-radius: 16px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
 }
 
 /* Base Button */
@@ -63,35 +71,54 @@ h1, h2, h3, h4, h5, h6 {
   background: var(--accent-primary);
   color: #fff;
   font-family: var(--font-body);
-  font-weight: 600;
-  padding: 12px 24px;
+  font-weight: 700;
+  padding: 12px 20px;
   border: none;
-  border-radius: 8px;
+  border-radius: 10px;
   cursor: pointer;
-  transition: all 0.3s ease;
-  box-shadow: 0 4px 15px var(--accent-glow);
+  transition: transform 0.15s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: 0 4px 16px var(--accent-glow);
 }
 
 .btn-primary:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(255, 77, 0, 0.5);
-  background: #ff6a2b;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 22px var(--accent-glow);
+  filter: brightness(1.08);
+}
+
+.btn-primary:active {
+  transform: scale(0.98);
 }
 
 /* Inputs */
 .input-glass {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--bg-surface-elevated);
+  border: var(--border-strong);
   color: white;
-  padding: 12px 16px;
-  border-radius: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
   font-family: var(--font-body);
   width: 100%;
-  transition: all 0.3s ease;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
 .input-glass:focus {
   outline: none;
   border-color: var(--accent-primary);
-  background: rgba(255, 255, 255, 0.08);
+  background: #202735;
+}
+
+/* Defensive rule: prevent Android WebView backdrop-filter GPU artifacts */
+@media (max-width: 768px) {
+  *, *::before, *::after {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
+.native-app *,
+.native-app *::before,
+.native-app *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }

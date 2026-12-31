@@ -276,8 +276,7 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
   position: fixed;
   inset: 0;
   z-index: 3000;
-  background: rgba(5, 6, 10, 0.8);
-  backdrop-filter: blur(8px);
+  background: rgba(5, 7, 10, 0.86);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -290,9 +289,9 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
   max-height: 90vh;
   overflow-y: auto;
   padding: 20px;
-  border: 1px solid rgba(255, 68, 68, 0.45);
-  box-shadow: 0 0 40px rgba(255, 40, 40, 0.25);
-  background: rgba(18, 15, 18, 0.96);
+  border: 1px solid rgba(240, 68, 56, 0.55);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65);
+  background: #141820;
 }
 
 .sos-header {

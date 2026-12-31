@@ -6,6 +6,8 @@ import { useAuthStore } from '../stores/auth'
 import { useAppStore, type SosSignalItem } from '../stores/app'
 import { signalRService } from '../services/signalr'
 import { resolveMediaUrl } from '../config/env'
+import { getBestPosition } from '../services/native'
+import RideDetailModal from './RideDetailModal.vue'
 
 const props = defineProps<{
   season: 'enduro' | 'snowmobile'
@@ -18,39 +20,123 @@ const authStore = useAuthStore()
 const appStore = useAppStore()
 const route = useRoute()
 
-// Default to Moscow, but will try geolocation
+// Default to Moscow, will try geolocation
 let currentLat = 55.7558
 let currentLng = 37.6173
 
 const rides = ref<any[]>([])
 const spots = ref<any[]>([])
 const activeRiders = ref<any[]>([])
-const categories = ref<any[]>([])
+const selectedRide = ref<any | null>(null)
+const gpsBusy = ref(false)
 
-// Create Event State
+// Tactical Bottom Sheet State
+const sheetExpanded = ref(false)
+const activeTab = ref<'rides' | 'spots' | 'riders' | 'sos'>('rides')
+let touchStartY = 0
+
+// Create Spot Form State
 const showCreateForm = ref(false)
 const createLat = ref(0)
 const createLng = ref(0)
-const createType = ref<'ride'|'spot'>('ride')
 const newTitle = ref('')
 const newDesc = ref('')
 const newComplexity = ref(1)
-const newMaxMembers = ref(10)
-const newEventDate = ref('')
-const newCategoryId = ref('')
 const newSeason = ref(1) // 1=Summer, 2=Winter, 3=AllSeason
 const createError = ref('')
 
-const complexityColors: Record<number, string> = { 1: '#4caf50', 2: '#8bc34a', 3: '#ff9800', 4: '#ff5722', 5: '#f44336' }
-
-const setDefaultDate = () => {
-  const d = new Date()
-  d.setDate(d.getDate() + 1)
-  newEventDate.value = d.toISOString().slice(0, 16)
+const complexityColors: Record<number, string> = {
+  1: '#12b76a',
+  2: '#73b839',
+  3: '#f79009',
+  4: '#f04438',
+  5: '#b42318'
 }
 
-import RideDetailModal from './RideDetailModal.vue'
-const selectedRide = ref<any | null>(null)
+const complexityLabels: Record<number, string> = {
+  1: 'Лайт',
+  2: 'Средний',
+  3: 'Хард',
+  4: 'Эксперт',
+  5: 'Экстрим'
+}
+
+const setSeason = (season: 'enduro' | 'snowmobile') => {
+  appStore.currentSeason = season
+}
+
+const openSheetTab = (tab: 'rides' | 'spots' | 'riders' | 'sos') => {
+  if (sheetExpanded.value && activeTab.value === tab) {
+    sheetExpanded.value = false
+    return
+  }
+  activeTab.value = tab
+  sheetExpanded.value = true
+}
+
+const toggleSheet = () => {
+  sheetExpanded.value = !sheetExpanded.value
+}
+
+const onSheetTouchStart = (e: TouchEvent) => {
+  touchStartY = e.touches[0]?.clientY ?? 0
+}
+
+const onSheetTouchEnd = (e: TouchEvent) => {
+  const endY = e.changedTouches[0]?.clientY ?? 0
+  const delta = touchStartY - endY
+  if (delta > 30) sheetExpanded.value = true
+  if (delta < -30) sheetExpanded.value = false
+}
+
+const focusOnMap = (lat: number, lng: number, zoom = 14) => {
+  if (!map) return
+  map.setCenter([lat, lng], zoom, { duration: 250 })
+  sheetExpanded.value = false
+}
+
+const openRideItem = (ride: any) => {
+  if (map && ride.startLat && ride.startLng) {
+    map.setCenter([ride.startLat, ride.startLng], 13, { duration: 250 })
+  }
+  selectedRide.value = ride
+}
+
+const centerOnMyGps = async () => {
+  gpsBusy.value = true
+  try {
+    const pos = await getBestPosition(8000)
+    currentLat = pos.latitude
+    currentLng = pos.longitude
+    if (map) {
+      map.setCenter([currentLat, currentLng], 14, { duration: 250 })
+    }
+    if (authStore.isAuthenticated()) {
+      await api.put('/profile/location', {
+        latitude: currentLat,
+        longitude: currentLng
+      })
+    }
+  } catch {
+    // ignore if location unavailable
+  } finally {
+    gpsBusy.value = false
+  }
+}
+
+const openCreateSpot = () => {
+  if (map) {
+    const center = map.getCenter()
+    createLat.value = center[0]
+    createLng.value = center[1]
+  } else {
+    createLat.value = currentLat
+    createLng.value = currentLng
+  }
+  newSeason.value = props.season === 'snowmobile' ? 2 : 1
+  createError.value = ''
+  showCreateForm.value = true
+}
 
 const fetchEvents = async (bounds: number[][]) => {
   try {
@@ -58,15 +144,15 @@ const fetchEvents = async (bounds: number[][]) => {
     const minLng = bounds[0][1]
     const maxLat = bounds[1][0]
     const maxLng = bounds[1][1]
-    
+
     const seasonFilter = props.season === 'snowmobile' ? 2 : 1
     const [ridesRes, spotsRes] = await Promise.all([
       api.get(`/rides/bounds?minLat=${minLat}&minLng=${minLng}&maxLat=${maxLat}&maxLng=${maxLng}&season=${seasonFilter}`),
       api.get(`/spots/bounds?minLat=${minLat}&minLng=${minLng}&maxLat=${maxLat}&maxLng=${maxLng}&season=${seasonFilter}`)
     ])
-    
-    rides.value = ridesRes.data
-    spots.value = spotsRes.data
+
+    rides.value = ridesRes.data || []
+    spots.value = spotsRes.data || []
     updateMapMarkers()
   } catch (err) {
     console.error('Failed to fetch events', err)
@@ -76,7 +162,7 @@ const fetchEvents = async (bounds: number[][]) => {
 const fetchActiveRiders = async () => {
   try {
     const res = await api.get('/profile/active-riders')
-    activeRiders.value = res.data
+    activeRiders.value = res.data || []
     updateMapMarkers()
   } catch (err) {
     console.error('Failed to fetch active riders', err)
@@ -93,67 +179,56 @@ const fetchActiveSos = async () => {
   }
 }
 
-const fetchCategories = async () => {
-  try {
-    const res = await api.get('/vehicles/categories')
-    categories.value = res.data
-    if (res.data.length > 0) newCategoryId.value = res.data[0].id
-  } catch (err) {
-    console.error('Failed to fetch categories', err)
-  }
-}
-
-const createEvent = async () => {
+const createSpot = async () => {
   createError.value = ''
-  if (!newTitle.value.trim()) { createError.value = 'Введите название'; return }
-  
+  if (!newTitle.value.trim()) {
+    createError.value = 'Введите название спота'
+    return
+  }
+
   try {
-    if (createType.value === 'spot') {
-      await api.post('/spots', {
-        title: newTitle.value,
-        description: newDesc.value,
-        complexity: newComplexity.value,
-        season: newSeason.value,
-        latitude: createLat.value,
-        longitude: createLng.value
-      }, { headers: { 'Authorization': `Bearer ${authStore.token}` } })
-      
-      alert('Спот добавлен!');
-    }
-    
+    await api.post('/spots', {
+      title: newTitle.value,
+      description: newDesc.value,
+      complexity: newComplexity.value,
+      season: newSeason.value,
+      latitude: createLat.value,
+      longitude: createLng.value
+    })
+
     showCreateForm.value = false
     newTitle.value = ''
     newDesc.value = ''
     newComplexity.value = 1
-    newMaxMembers.value = 10
-    setDefaultDate()
     if (map) fetchEvents(map.getBounds())
   } catch (err: any) {
-    createError.value = err.response?.data?.Error || 'Ошибка при создании'
+    createError.value = err.response?.data?.Error || 'Ошибка при добавлении спота'
   }
 }
 
 const updateMapMarkers = () => {
-  if (!map) return
+  if (!map || !ymaps) return
   map.geoObjects.removeAll()
 
-  // Add Rides
+  // Rides
   rides.value.forEach(ride => {
+    const color = complexityColors[ride.complexity] || '#ff5a1f'
     const placemark = new ymaps.Placemark([ride.startLat, ride.startLng], {
       balloonContentHeader: `<b>${ride.title}</b>`,
       balloonContentBody: `
         <p>${ride.description}</p>
-        <p><b>Дата:</b> ${new Date(ride.eventDate).toLocaleString()}</p>
-        <button id="btn-join-${ride.id}" class="btn-primary" style="margin-top:10px;">Подробнее</button>
+        <p><b>Дата:</b> ${new Date(ride.eventDate).toLocaleString('ru-RU')}</p>
+        <button id="btn-join-${ride.id}" style="margin-top:8px;padding:6px 12px;background:#ff5a1f;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">Подробнее</button>
       `
     }, {
       iconLayout: 'default#imageWithContent',
-      iconImageHref: '', 
+      iconImageHref: '',
       iconContentLayout: ymaps.templateLayoutFactory.createClass(
-        `<div style="background-color: ${complexityColors[ride.complexity] || '#ff4d00'}; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-weight: bold; border: 2px solid white; box-shadow: 0 0 10px rgba(0,0,0,0.5);">🏍️</div>`
-      )
+        `<div style="background-color:${color};width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:white;font-size:14px;border:2px solid #0b0e13;box-shadow:0 2px 10px rgba(0,0,0,0.6);">🏍️</div>`
+      ),
+      iconOffset: [-14, -14]
     })
-    
+
     placemark.events.add('click', () => {
       setTimeout(() => {
         const btn = document.getElementById(`btn-join-${ride.id}`)
@@ -164,26 +239,29 @@ const updateMapMarkers = () => {
     map.geoObjects.add(placemark)
   })
 
-  // Add Spots
+  // Spots
   spots.value.forEach(spot => {
     const placemark = new ymaps.Placemark([spot.latitude, spot.longitude], {
-      balloonContentHeader: `<b>⭐ Спот: ${spot.title}</b>`,
+      balloonContentHeader: `<b>📍 Спот: ${spot.title}</b>`,
       balloonContentBody: `${spot.description}`
     }, {
       iconLayout: 'default#imageWithContent',
-      iconImageHref: '', 
+      iconImageHref: '',
       iconContentLayout: ymaps.templateLayoutFactory.createClass(
-        `<div style="background-color: gold; width: 20px; height: 20px; border-radius: 4px; border: 2px solid white; transform: rotate(45deg); box-shadow: 0 0 10px gold;"></div>`
-      )
+        `<div style="background-color:#f79009;width:22px;height:22px;border-radius:5px;border:2px solid #0b0e13;transform:rotate(45deg);box-shadow:0 2px 8px rgba(0,0,0,0.55);"></div>`
+      ),
+      iconOffset: [-11, -11]
     })
     map.geoObjects.add(placemark)
   })
 
-  // Add Active Riders
+  // Active Riders
   activeRiders.value.forEach(rider => {
     const isStreet = rider.vehicleCategoryName === 'Дорожный мотоцикл'
-    const ringColor = isStreet ? '#2196f3' : '#ff9800'
-    const avatar = rider.avatarUrl ? resolveMediaUrl(rider.avatarUrl) : 'https://ui-avatars.com/api/?name=' + rider.username
+    const ringColor = isStreet ? '#00c8ff' : '#ff5a1f'
+    const avatar = rider.avatarUrl
+      ? resolveMediaUrl(rider.avatarUrl)
+      : 'https://ui-avatars.com/api/?name=' + rider.username
     const vehicleText = rider.vehicleName ? `<br>🏍️ ${rider.vehicleName}` : ''
 
     const placemark = new ymaps.Placemark([rider.latitude, rider.longitude], {
@@ -193,28 +271,29 @@ const updateMapMarkers = () => {
       iconLayout: 'default#imageWithContent',
       iconImageHref: '',
       iconContentLayout: ymaps.templateLayoutFactory.createClass(
-        `<div style="width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 3px solid ${ringColor}; box-shadow: 0 0 10px rgba(0,0,0,0.5); background-image: url('${avatar}'); background-size: cover; background-position: center; background-color: #333;"></div>`
-      )
+        `<div style="width:36px;height:36px;border-radius:50%;border:3px solid ${ringColor};box-shadow:0 2px 10px rgba(0,0,0,0.65);background-image:url('${avatar}');background-size:cover;background-position:center;background-color:#1c222e;"></div>`
+      ),
+      iconOffset: [-18, -18]
     })
     map.geoObjects.add(placemark)
   })
 
-  // Add Active SOS Distress Beacons
+  // Active SOS Distress Beacons
   appStore.activeSosSignals.forEach((sos: SosSignalItem) => {
     const sentTime = new Date(sos.createdAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
     const sourceBadge = sos.source === 'SMS' ? '📡 Офлайн SMS' : '📱 Приложение'
     const routeUrl = `https://yandex.ru/maps/?rtext=~${sos.latitude},${sos.longitude}&rtt=auto`
 
     const placemark = new ymaps.Placemark([sos.latitude, sos.longitude], {
-      balloonContentHeader: `<b style="color:#d61a1a;">🚨 SOS: @${sos.username}</b>`,
+      balloonContentHeader: `<b style="color:#d92d20;">🚨 SOS: @${sos.username}</b>`,
       balloonContentBody: `
-        <div style="font-size:13px; line-height:1.45;">
+        <div style="font-size:13px;line-height:1.45;">
           <div><b>Причина:</b> ${sos.problemLabel}</div>
           <div><b>Сообщение:</b> ${sos.message}</div>
           <div><b>Источник:</b> ${sourceBadge}</div>
           <div><b>Время:</b> ${sentTime}</div>
           <div><b>Координаты:</b> ${sos.latitude.toFixed(5)}, ${sos.longitude.toFixed(5)}</div>
-          <a href="${routeUrl}" target="_blank" rel="noopener" style="display:inline-block;margin-top:8px;padding:6px 10px;background:#ff3b30;color:#fff;border-radius:6px;text-decoration:none;font-weight:bold;">Построить маршрут →</a>
+          <a href="${routeUrl}" target="_blank" rel="noopener" style="display:inline-block;margin-top:8px;padding:6px 10px;background:#d92d20;color:#fff;border-radius:6px;text-decoration:none;font-weight:bold;">Построить маршрут →</a>
         </div>
       `
     }, {
@@ -241,7 +320,6 @@ const panToQueryCoords = () => {
 }
 
 const initMap = async () => {
-  // Try to get user's city location before rendering map
   let centerLat = currentLat
   let centerLng = currentLng
   let initialZoom = 10
@@ -259,7 +337,9 @@ const initMap = async () => {
         centerLat = res.data.cityLat
         centerLng = res.data.cityLng
       }
-    } catch (e) { console.error("Failed to fetch user city") }
+    } catch {
+      // keep default center
+    }
   }
 
   ymaps = (window as any).ymaps
@@ -268,22 +348,30 @@ const initMap = async () => {
     map = new ymaps.Map(mapContainer.value, {
       center: [centerLat, centerLng],
       zoom: initialZoom,
-      controls: ['zoomControl', 'typeSelector', 'geolocationControl']
+      controls: []
     })
-    
+
+    // Place controls safely below top tactical bar
+    map.controls.add('zoomControl', {
+      size: 'small',
+      position: { right: 10, top: 72 }
+    })
+    map.controls.add('typeSelector', {
+      position: { right: 10, top: 158 }
+    })
+
     map.setType('yandex#hybrid')
 
-    // Fetch rides on map move
     map.events.add('boundschange', (e: any) => {
       fetchEvents(e.get('newBounds'))
     })
 
-    // Click map to organize ride
     map.events.add('click', (e: any) => {
       if (!authStore.isAuthenticated()) return
       const coords = e.get('coords')
       createLat.value = coords[0]
       createLng.value = coords[1]
+      newSeason.value = props.season === 'snowmobile' ? 2 : 1
       showCreateForm.value = true
     })
 
@@ -300,9 +388,16 @@ const onSosChanged = () => {
   updateMapMarkers()
 }
 
+const formatRideDate = (value: string) => {
+  return new Date(value).toLocaleString('ru-RU', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit'
+  })
+}
+
 onMounted(() => {
-  fetchCategories()
-  setDefaultDate()
   if (!(window as any).ymaps) {
     const script = document.createElement('script')
     script.src = 'https://api-maps.yandex.ru/2.1/?lang=ru_RU'
@@ -315,7 +410,6 @@ onMounted(() => {
   signalRService.on('ReceiveSosAlert', onSosChanged)
   signalRService.on('SosResolved', onSosChanged)
 
-  // Geolocation tracking
   if (navigator.geolocation && authStore.isAuthenticated()) {
     navigator.geolocation.getCurrentPosition(async (position) => {
       currentLat = position.coords.latitude
@@ -326,47 +420,37 @@ onMounted(() => {
         await api.put('/profile/location', {
           latitude: currentLat,
           longitude: currentLng
-        }, {
-          headers: { 'Authorization': `Bearer ${authStore.token}` }
         })
-      } catch (e) {
-        console.error('Failed to update location', e)
+      } catch {
+        // ignore
       }
     })
 
-    // Track periodically every 3 minutes
     locationInterval = setInterval(() => {
       navigator.geolocation.getCurrentPosition(async (position) => {
         try {
           await api.put('/profile/location', {
             latitude: position.coords.latitude,
             longitude: position.coords.longitude
-          }, {
-            headers: { 'Authorization': `Bearer ${authStore.token}` }
           })
-        } catch (e) {
-          console.error('Failed to update location', e)
+        } catch {
+          // ignore
         }
       })
     }, 180000)
   }
 
-  // Poll active riders every 30 seconds
   activeRidersInterval = setInterval(() => {
     fetchActiveRiders()
   }, 30000)
 })
 
-const sendSos = () => {
-  if (!authStore.isAuthenticated()) {
-    alert('Войдите чтобы отправить сигнал SOS')
-    return
-  }
-  appStore.showSosModal = true
-}
-
 watch(() => props.season, () => {
-  updateMapMarkers()
+  if (map) {
+    fetchEvents(map.getBounds())
+  } else {
+    updateMapMarkers()
+  }
 })
 
 watch(() => appStore.activeSosSignals.length, () => {
@@ -391,243 +475,712 @@ onUnmounted(() => {
 <template>
   <div class="map-wrapper">
     <div ref="mapContainer" class="map-container"></div>
-    
-    <!-- Login hint for anonymous users (non-blocking) -->
-    <div v-if="!authStore.isAuthenticated()" class="auth-hint glass-panel">
-      Чтобы участвовать в покатушках и отправлять SOS, <router-link to="/auth/login">войдите в аккаунт</router-link>.
+
+    <!-- Top Tactical Bar (season switch + GPS + quick actions) -->
+    <div class="tactical-map-bar">
+      <div class="season-segmented">
+        <button
+          class="seg-btn"
+          :class="{ active: props.season === 'enduro' }"
+          @click="setSeason('enduro')"
+        >
+          🏍️ Эндуро
+        </button>
+        <button
+          class="seg-btn"
+          :class="{ active: props.season === 'snowmobile' }"
+          @click="setSeason('snowmobile')"
+        >
+          ❄️ Зима
+        </button>
+      </div>
+
+      <div class="bar-actions">
+        <button
+          class="tac-icon-btn"
+          :disabled="gpsBusy"
+          @click="centerOnMyGps"
+          title="Моё местоположение"
+        >
+          {{ gpsBusy ? '…' : '🎯' }}
+        </button>
+        <template v-if="authStore.isAuthenticated()">
+          <button class="tac-action-btn" @click="openCreateSpot">+ Спот</button>
+          <router-link to="/rides/new" class="tac-action-btn primary">+ Рейд</router-link>
+        </template>
+      </div>
     </div>
 
-    <button v-if="authStore.isAuthenticated()" @click="sendSos" class="sos-btn glass-panel">
-      <div class="sos-pulse"></div>
-      🚨 SOS
-    </button>
-
-    <div v-if="authStore.isAuthenticated()" class="map-actions">
-      <button class="create-btn glass-panel" @click="showCreateForm = true; createType='spot'; setDefaultDate();">
-        <span class="plus-icon">+</span> Добавить Спот
-      </button>
-      <router-link to="/rides/new" class="create-btn glass-panel" style="text-decoration: none; display: flex; align-items: center; justify-content: center;">
-        <span class="plus-icon">+</span> Создать маршрут
-      </router-link>
-    </div>
-
-    <!-- Create Event Form Overlay -->
-    <div v-if="showCreateForm" class="create-form glass-panel">
+    <!-- Create Spot Modal Panel -->
+    <div v-if="showCreateForm" class="create-form">
       <div class="form-header">
-        <h3>📍 Добавить маркер</h3>
+        <h3>📍 Новый спот</h3>
         <button class="close-form-btn" @click="showCreateForm = false">✕</button>
       </div>
-      
-      <!-- Type Toggle -->
-      <div class="type-toggle" style="margin-bottom: 10px;">
-        <button class="type-btn active">⭐ Спот</button>
-      </div>
-      
-      <input v-model="newTitle" placeholder="Название спота..." class="input-field" />
-      <textarea v-model="newDesc" placeholder="Описание, требования, маршрут..." class="input-field textarea"></textarea>
 
-      <!-- Ride-specific fields -->
-      <template v-if="createType === 'spot'">
-        <div class="form-group">
-          <label class="field-label">🎯 Уровень скилла</label>
-          <div class="skill-selector">
-            <button 
-              v-for="(label, val) in { 1: 'Начинающий', 2: 'Средний', 3: 'Продвинутый', 4: 'Эксперт', 5: 'Экстрим' }"
-              :key="val"
-              class="skill-btn"
-              :class="{ active: newComplexity === Number(val) }"
-              @click="newComplexity = Number(val)"
-            >{{ label }}</button>
-          </div>
-          <br>
-          <label class="field-label">Сезонность</label>
-          <select v-model="newSeason" class="input-field">
-            <option :value="1">Лето</option>
-            <option :value="2">Зима</option>
-            <option :value="3">Всесезон</option>
-          </select>
+      <input v-model="newTitle" placeholder="Название спота..." class="input-field" />
+      <textarea v-model="newDesc" placeholder="Описание, покрытие, заезд..." class="input-field textarea"></textarea>
+
+      <div class="form-group">
+        <label class="field-label">Сложность</label>
+        <div class="skill-selector">
+          <button
+            v-for="(label, val) in complexityLabels"
+            :key="val"
+            class="skill-btn"
+            :class="{ active: newComplexity === Number(val) }"
+            @click="newComplexity = Number(val)"
+          >{{ label }}</button>
         </div>
-      </template>
+      </div>
+
+      <div class="form-group">
+        <label class="field-label">Сезонность</label>
+        <select v-model="newSeason" class="input-field">
+          <option :value="1">Лето (Эндуро)</option>
+          <option :value="2">Зима (Снегоходы / Дрифт)</option>
+          <option :value="3">Всесезон</option>
+        </select>
+      </div>
 
       <div v-if="createError" class="form-error">⚠️ {{ createError }}</div>
-      
+
       <div class="form-actions">
         <button @click="showCreateForm = false" class="btn-secondary">Отмена</button>
-        <button @click="createEvent" class="btn-primary">✓ Создать</button>
+        <button @click="createSpot" class="btn-primary save-spot-btn">Сохранить</button>
       </div>
     </div>
 
-    <!-- Ride Details Modal (Comments & Reviews) -->
-    <RideDetailModal 
-      v-if="selectedRide" 
-      :ride="selectedRide" 
-      @close="selectedRide = null" 
+    <!-- Tactical Bottom Sheet (Strava / Yandex.Maps style) -->
+    <section
+      class="map-bottom-sheet"
+      :class="{ expanded: sheetExpanded }"
+      @touchstart.passive="onSheetTouchStart"
+      @touchend.passive="onSheetTouchEnd"
+    >
+      <div class="sheet-peek" @click="toggleSheet">
+        <div class="sheet-handle"></div>
+        <div class="sheet-summary-row">
+          <div class="summary-chips">
+            <button
+              class="summary-chip"
+              :class="{ active: sheetExpanded && activeTab === 'rides' }"
+              @click.stop="openSheetTab('rides')"
+            >
+              🏍️ <strong>{{ rides.length }}</strong>
+            </button>
+            <button
+              class="summary-chip"
+              :class="{ active: sheetExpanded && activeTab === 'spots' }"
+              @click.stop="openSheetTab('spots')"
+            >
+              📍 <strong>{{ spots.length }}</strong>
+            </button>
+            <button
+              class="summary-chip"
+              :class="{ active: sheetExpanded && activeTab === 'riders' }"
+              @click.stop="openSheetTab('riders')"
+            >
+              👥 <strong>{{ activeRiders.length }}</strong>
+            </button>
+            <button
+              class="summary-chip sos-chip"
+              :class="{
+                active: sheetExpanded && activeTab === 'sos',
+                alert: appStore.activeSosSignals.length > 0
+              }"
+              @click.stop="openSheetTab('sos')"
+            >
+              🚨 <strong>{{ appStore.activeSosSignals.length }}</strong>
+            </button>
+          </div>
+          <button class="sheet-chevron" type="button" :aria-label="sheetExpanded ? 'Свернуть' : 'Развернуть'">
+            {{ sheetExpanded ? '▼' : '▲' }}
+          </button>
+        </div>
+      </div>
+
+      <div v-if="sheetExpanded" class="sheet-body">
+        <div class="sheet-tabs">
+          <button :class="{ active: activeTab === 'rides' }" @click="activeTab = 'rides'">
+            Покатушки ({{ rides.length }})
+          </button>
+          <button :class="{ active: activeTab === 'spots' }" @click="activeTab = 'spots'">
+            Споты ({{ spots.length }})
+          </button>
+          <button :class="{ active: activeTab === 'riders' }" @click="activeTab = 'riders'">
+            Райдеры ({{ activeRiders.length }})
+          </button>
+          <button :class="['sos-tab', { active: activeTab === 'sos' }]" @click="activeTab = 'sos'">
+            SOS ({{ appStore.activeSosSignals.length }})
+          </button>
+        </div>
+
+        <div class="sheet-list">
+          <!-- Rides -->
+          <template v-if="activeTab === 'rides'">
+            <div v-if="rides.length === 0" class="empty-state">
+              <p>В этой области пока нет покатушек для выбранного сезона.</p>
+              <router-link v-if="authStore.isAuthenticated()" to="/rides/new" class="empty-cta">
+                + Создать рейд
+              </router-link>
+              <router-link v-else to="/auth/login" class="empty-cta">
+                Войти и создать
+              </router-link>
+            </div>
+            <div
+              v-for="ride in rides"
+              :key="ride.id"
+              class="tac-item-card"
+              :style="{ borderLeftColor: complexityColors[ride.complexity] || 'var(--accent-primary)' }"
+              @click="openRideItem(ride)"
+            >
+              <div class="item-top">
+                <span class="item-title">{{ ride.title }}</span>
+                <span class="item-badge">{{ complexityLabels[ride.complexity] || 'Рейд' }}</span>
+              </div>
+              <div class="item-meta">🗓️ {{ formatRideDate(ride.eventDate) }}</div>
+              <div v-if="ride.description" class="item-desc">{{ ride.description }}</div>
+            </div>
+          </template>
+
+          <!-- Spots -->
+          <template v-else-if="activeTab === 'spots'">
+            <div v-if="spots.length === 0" class="empty-state">
+              <p>В этой области пока нет отмеченных спотов.</p>
+              <button v-if="authStore.isAuthenticated()" class="empty-cta" @click="openCreateSpot">
+                + Добавить спот
+              </button>
+            </div>
+            <div
+              v-for="spot in spots"
+              :key="spot.id"
+              class="tac-item-card spot-card"
+              @click="focusOnMap(spot.latitude, spot.longitude, 15)"
+            >
+              <div class="item-top">
+                <span class="item-title">📍 {{ spot.title }}</span>
+                <span class="item-badge">{{ complexityLabels[spot.complexity] || 'Спот' }}</span>
+              </div>
+              <div v-if="spot.description" class="item-desc">{{ spot.description }}</div>
+            </div>
+          </template>
+
+          <!-- Riders -->
+          <template v-else-if="activeTab === 'riders'">
+            <div v-if="activeRiders.length === 0" class="empty-state">
+              <p>Сейчас на карте нет активных райдеров.</p>
+            </div>
+            <div
+              v-for="rider in activeRiders"
+              :key="rider.userId"
+              class="tac-item-card rider-card"
+              @click="focusOnMap(rider.latitude, rider.longitude, 14)"
+            >
+              <div class="item-top">
+                <span class="item-title">@{{ rider.username }}</span>
+                <span class="item-badge online">В сети</span>
+              </div>
+              <div class="item-meta">
+                {{ rider.vehicleName ? `🏍️ ${rider.vehicleName}` : 'Техника не указана' }}
+              </div>
+            </div>
+          </template>
+
+          <!-- SOS -->
+          <template v-else-if="activeTab === 'sos'">
+            <div v-if="appStore.activeSosSignals.length === 0" class="empty-state">
+              <p>Активных сигналов бедствия нет. Всё спокойно.</p>
+              <button class="empty-cta sos-cta" @click="appStore.showSosModal = true">
+                🚨 Открыть SOS
+              </button>
+            </div>
+            <div
+              v-for="sos in appStore.activeSosSignals"
+              :key="sos.id"
+              class="tac-item-card sos-item-card"
+            >
+              <div class="item-top">
+                <span class="item-title">🚨 @{{ sos.username }}</span>
+                <span class="item-badge sos-badge">{{ sos.problemLabel }}</span>
+              </div>
+              <div class="item-desc">{{ sos.message }}</div>
+              <div class="sos-card-actions">
+                <button class="mini-btn" @click="focusOnMap(sos.latitude, sos.longitude, 15)">
+                  На карте
+                </button>
+                <a
+                  :href="`https://yandex.ru/maps/?rtext=~${sos.latitude},${sos.longitude}&rtt=auto`"
+                  target="_blank"
+                  rel="noopener"
+                  class="mini-btn route"
+                >
+                  Маршрут →
+                </a>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+    </section>
+
+    <!-- Ride Details Modal -->
+    <RideDetailModal
+      v-if="selectedRide"
+      :ride="selectedRide"
+      @close="selectedRide = null"
     />
   </div>
 </template>
 
 <style scoped>
 .map-wrapper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.map-container {
+  width: 100%;
+  height: 100%;
+  filter: saturate(1.1) contrast(1.05);
+}
+
+:deep(.ymaps-2-1-79-copyrights-pane) {
+  display: none !important;
+}
+
+/* Top Tactical Bar */
+.tactical-map-bar {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  z-index: 950;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px;
+  background: #12161f;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
-.map-container { width: 100%; height: 100%; filter: saturate(1.2) contrast(1.1); }
-:deep(.ymaps-2-1-79-copyrights-pane) { display: none !important; }
 
-.auth-hint {
-  position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%);
-  z-index: 1000; padding: 10px 20px;
-  font-size: 0.9rem; color: rgba(255,255,255,0.8);
-  border-radius: 100px; white-space: nowrap;
+.season-segmented {
+  display: flex;
+  background: #0b0e13;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 3px;
+  gap: 3px;
 }
-.auth-hint a { color: var(--accent-primary); font-weight: 700; text-decoration: none; }
-.auth-hint a:hover { text-decoration: underline; }
 
+.seg-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 700;
+  font-size: 0.8rem;
+  padding: 7px 11px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.seg-btn.active {
+  background: var(--accent-primary);
+  color: #fff;
+}
+
+.bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tac-icon-btn {
+  min-width: 38px;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #1c222e;
+  color: #fff;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.tac-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #1c222e;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tac-action-btn.primary {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+}
+
+/* Create Spot Panel */
 .create-form {
-  position: absolute; top: 80px; right: 20px; z-index: 1000; width: 380px;
-  max-height: calc(100vh - 120px); overflow-y: auto;
-  padding: 20px; display: flex; flex-direction: column; gap: 12px;
-  scrollbar-width: thin;
+  position: absolute;
+  top: 66px;
+  left: 10px;
+  right: 10px;
+  max-width: 380px;
+  margin-left: auto;
+  z-index: 1200;
+  max-height: calc(100% - 140px);
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #141820;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.65);
 }
 
 .form-header {
-  display: flex; justify-content: space-between; align-items: center;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
-.form-header h3 { margin: 0; color: var(--primary-color); font-size: 1.1rem; }
+.form-header h3 { margin: 0; color: #fff; font-size: 1.05rem; }
 .close-form-btn {
-  background: none; border: none; color: rgba(255,255,255,0.5); cursor: pointer;
-  font-size: 1.1rem; padding: 4px 8px; border-radius: 6px; transition: all 0.2s;
+  background: #1c222e;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #fff;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  cursor: pointer;
 }
-.close-form-btn:hover { background: rgba(255,255,255,0.1); color: white; }
-
-.type-toggle {
-  display: flex; gap: 8px; background: rgba(0,0,0,0.3); padding: 4px; border-radius: 10px;
-}
-.type-btn {
-  flex: 1; padding: 8px; border: none; border-radius: 8px; cursor: pointer;
-  background: transparent; color: rgba(255,255,255,0.6); font-size: 0.85rem;
-  font-weight: 600; transition: all 0.2s;
-}
-.type-btn.active {
-  background: var(--accent-primary); color: white;
-  box-shadow: 0 0 10px rgba(255,77,0,0.3);
-}
-.type-btn:hover:not(.active) { background: rgba(255,255,255,0.08); color: white; }
 
 .input-field {
-  width: 100%; padding: 10px 12px; border-radius: 8px;
-  border: 1px solid rgba(255,255,255,0.15); background: rgba(0,0,0,0.4); color: white;
-  outline: none; font-size: 0.9rem; box-sizing: border-box;
-  transition: border-color 0.2s;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #1c222e;
+  color: white;
+  outline: none;
+  font-size: 0.9rem;
 }
 .input-field:focus { border-color: var(--accent-primary); }
-.input-field option { background: #1a1a1a; }
 .textarea { min-height: 70px; resize: vertical; }
 
-.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.form-group { display: flex; flex-direction: column; gap: 5px; }
-.field-label { font-size: 0.78rem; color: rgba(255,255,255,0.6); font-weight: 600; }
-
-.complexity-selector { display: flex; gap: 4px; }
-.complexity-btn {
-  flex: 1; padding: 6px; border: 1px solid rgba(255,255,255,0.15);
-  border-radius: 6px; background: rgba(0,0,0,0.3); color: rgba(255,255,255,0.5);
-  cursor: pointer; font-weight: 700; transition: all 0.2s; font-size: 0.85rem;
-}
-.complexity-btn.active { background: var(--accent-primary); color: white; border-color: var(--accent-primary); }
+.form-group { display: flex; flex-direction: column; gap: 6px; }
+.field-label { font-size: 0.78rem; color: var(--text-muted); font-weight: 700; }
 
 .skill-selector { display: flex; flex-wrap: wrap; gap: 6px; }
 .skill-btn {
-  padding: 5px 10px; border: 1px solid rgba(255,255,255,0.15);
-  border-radius: 20px; background: rgba(0,0,0,0.3); color: rgba(255,255,255,0.6);
-  cursor: pointer; font-size: 0.78rem; font-weight: 600; transition: all 0.2s;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  background: #1c222e;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 700;
 }
-.skill-btn.active { background: var(--accent-primary); color: white; border-color: var(--accent-primary); }
+.skill-btn.active {
+  background: var(--accent-primary);
+  color: #fff;
+  border-color: var(--accent-primary);
+}
 
 .form-error {
-  color: #ff6b6b; font-size: 0.85rem; padding: 8px 12px;
-  background: rgba(255,0,0,0.1); border-radius: 8px; border: 1px solid rgba(255,0,0,0.2);
+  color: #fda29b;
+  font-size: 0.85rem;
+  padding: 8px 12px;
+  background: rgba(217, 45, 32, 0.15);
+  border-radius: 8px;
+  border: 1px solid rgba(240, 68, 56, 0.35);
 }
 
-.form-actions { display: flex; justify-content: flex-end; gap: 10px; }
-.btn-secondary { background: transparent; border: 1px solid rgba(255,255,255,0.2); color: white; padding: 8px 16px; border-radius: 8px; cursor: pointer; }
-.btn-secondary:hover { background: rgba(255,255,255,0.1); }
-</style>
-
-<style scoped>
-.sos-btn {
-  position: absolute;
-  top: 80px;
-  right: 20px;
-  background-color: rgba(255, 60, 60, 0.85) !important;
+.form-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.btn-secondary {
+  background: #1c222e;
+  border: 1px solid rgba(255, 255, 255, 0.16);
   color: white;
-  border: 2px solid #ff4444 !important;
-  border-radius: 50%;
-  width: 60px;
-  height: 60px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.save-spot-btn {
+  padding: 8px 16px;
+}
+
+/* Tactical Bottom Sheet */
+.map-bottom-sheet {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 950;
+  background: #12161f;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 16px;
+  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.sheet-peek {
+  padding: 8px 12px 10px 12px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.sheet-handle {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+  margin: 0 auto 8px auto;
+}
+
+.sheet-summary-row {
   display: flex;
   align-items: center;
-  justify-content: center;
-  font-weight: 800;
-  font-size: 14px;
-  box-shadow: 0 0 15px rgba(255, 0, 0, 0.5);
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.summary-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  overflow-x: auto;
+}
+
+.summary-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #1c222e;
+  color: #fff;
+  font-size: 0.82rem;
   cursor: pointer;
-  z-index: 10;
-  transition: all 0.2s ease-in-out;
+  white-space: nowrap;
 }
 
-.sos-btn:hover {
-  transform: scale(1.1);
-  box-shadow: 0 0 25px rgba(255, 0, 0, 0.8);
-  background-color: rgba(255, 30, 30, 1) !important;
+.summary-chip.active {
+  border-color: var(--accent-primary);
+  background: rgba(255, 90, 31, 0.14);
 }
 
-.sos-pulse {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  background-color: rgba(255, 0, 0, 0.4);
-  z-index: -1;
-  animation: pulse 1.5s infinite;
+.summary-chip.sos-chip.alert {
+  border-color: #f04438;
+  background: rgba(217, 45, 32, 0.25);
+  color: #fda29b;
 }
 
-@keyframes pulse {
-  0% { transform: scale(1); opacity: 1; }
-  100% { transform: scale(1.5); opacity: 0; }
+.sheet-chevron {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #1c222e;
+  color: #fff;
+  font-size: 0.78rem;
+  cursor: pointer;
+  flex-shrink: 0;
 }
 
-.map-actions {
-  position: absolute;
-  top: 20px;
-  left: 20px;
-  z-index: 900;
+.sheet-body {
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  max-height: 44vh;
+}
+
+.sheet-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 8px 10px;
+  background: #0e1219;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sheet-tabs button {
+  padding: 7px 4px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.73rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sheet-tabs button.active {
+  background: #1c222e;
+  color: #fff;
+  border-color: var(--accent-primary);
+}
+
+.sheet-tabs button.sos-tab.active {
+  border-color: #f04438;
+  color: #fda29b;
+}
+
+.sheet-list {
+  padding: 10px;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.create-btn {
-  padding: 10px 14px;
-  color: #fff;
-  font-weight: 600;
-  font-size: 0.88rem;
+.tac-item-card {
+  padding: 11px 12px;
   border-radius: 10px;
+  background: #1a202c;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-left: 4px solid var(--accent-primary);
   cursor: pointer;
-  background: rgba(20, 23, 28, 0.86);
+}
+
+.tac-item-card.spot-card {
+  border-left-color: #f79009;
+}
+
+.tac-item-card.rider-card {
+  border-left-color: #00c8ff;
+}
+
+.tac-item-card.sos-item-card {
+  border-left-color: #f04438;
+  cursor: default;
+}
+
+.item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.item-title {
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: #fff;
+}
+
+.item-badge {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #0b0e13;
+  color: var(--text-muted);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  white-space: nowrap;
+}
+
+.item-badge.online {
+  color: #32d583;
+  border-color: rgba(50, 213, 131, 0.35);
+}
+
+.item-badge.sos-badge {
+  color: #fda29b;
+  border-color: rgba(240, 68, 56, 0.5);
+}
+
+.item-meta {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+.item-desc {
+  font-size: 0.82rem;
+  color: #d0d5dd;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.sos-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.mini-btn {
+  padding: 6px 10px;
+  border-radius: 7px;
   border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #0b0e13;
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.mini-btn.route {
+  background: #d92d20;
+  border-color: #d92d20;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 16px 12px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.empty-cta {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--accent-primary);
+  color: #fff;
+  border: none;
+  font-weight: 700;
+  font-size: 0.82rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.empty-cta.sos-cta {
+  background: #d92d20;
 }
 
 :deep(.sos-map-beacon) {
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: radial-gradient(circle, #ff453a 0%, #b71c1c 100%);
+  background: radial-gradient(circle, #f04438 0%, #912018 100%);
   border: 3px solid #ffffff;
   color: #ffffff;
   font-weight: 900;
@@ -635,46 +1188,39 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 0 0 0 rgba(255, 59, 48, 0.85);
+  box-shadow: 0 0 0 0 rgba(240, 68, 56, 0.85);
   animation: beaconPulse 1.2s infinite;
 }
 
 @keyframes beaconPulse {
-  0% { box-shadow: 0 0 0 0 rgba(255, 59, 48, 0.85); }
-  70% { box-shadow: 0 0 0 18px rgba(255, 59, 48, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(255, 59, 48, 0); }
+  0% { box-shadow: 0 0 0 0 rgba(240, 68, 56, 0.85); }
+  70% { box-shadow: 0 0 0 18px rgba(240, 68, 56, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(240, 68, 56, 0); }
 }
 
 @media (max-width: 768px) {
-  .map-wrapper {
-    width: 100%;
-    height: 100%;
+  .seg-btn {
+    padding: 7px 9px;
+    font-size: 0.76rem;
   }
 
-  .sos-btn {
-    display: none;
+  .tac-action-btn {
+    padding: 0 9px;
+    font-size: 0.76rem;
   }
 
-  .map-actions {
-    top: 12px;
-    left: 12px;
-    right: 12px;
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-
-  .create-btn {
-    padding: 8px 12px;
-    font-size: 0.78rem;
+  .map-bottom-sheet {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    border-radius: 14px;
   }
 
   .create-form {
-    top: auto;
-    bottom: calc(74px + env(safe-area-inset-bottom));
-    left: 10px;
-    right: 10px;
-    width: auto;
-    max-height: 62vh;
+    top: 62px;
+    left: 8px;
+    right: 8px;
+    max-width: none;
   }
 }
 </style>
