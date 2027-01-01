@@ -26,15 +26,137 @@ const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 
-// Default to Moscow, will try geolocation
+// Fallback center (Moscow) — replaced by saved city, GPS or /api/location/cities
 let currentLat = 55.7558
 let currentLng = 37.6173
+
+const STORAGE_MAP_LOCATION = 'prohvat_map_location_v1'
+
+type MapCity = { id?: string; name: string; centerLat: number; centerLng: number }
 
 const rides = ref<any[]>([])
 const spots = ref<any[]>([])
 const activeRiders = ref<any[]>([])
 const selectedRide = ref<any | null>(null)
 const gpsBusy = ref(false)
+
+// City picker
+const selectedCity = ref<MapCity | null>(null)
+const showCityPicker = ref(false)
+const citySearch = ref('')
+const cityResults = ref<any[]>([])
+const citiesLoading = ref(false)
+let citySearchTimer: ReturnType<typeof setTimeout> | null = null
+
+// Map filters
+const rideDateFilter = ref<'all' | 'today' | 'weekend'>('all')
+const rideComplexityFilter = ref<'all' | 1 | 2 | 3>('all')
+const onlyLookingCompany = ref(false)
+
+const isSameLocalDay = (a: Date, b: Date) =>
+  a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
+
+const filteredRides = computed(() => {
+  const now = new Date()
+  return rides.value.filter((ride: any) => {
+    const date = new Date(ride.eventDate)
+    if (Number.isNaN(date.getTime())) return true
+    if (rideDateFilter.value === 'today' && !isSameLocalDay(date, now)) return false
+    if (rideDateFilter.value === 'weekend' && date.getDay() !== 0 && date.getDay() !== 6) return false
+    if (rideComplexityFilter.value !== 'all' && Number(ride.complexity) !== rideComplexityFilter.value) return false
+    return true
+  })
+})
+
+const visibleActiveRiders = computed(() =>
+  onlyLookingCompany.value
+    ? activeRiders.value.filter((r: any) => !!r.isLookingForCompany)
+    : activeRiders.value
+)
+
+const readStoredMapLocation = (): { lat: number; lng: number; city?: MapCity | null } | null => {
+  try {
+    const raw = localStorage.getItem(STORAGE_MAP_LOCATION)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    const lat = Number(parsed?.lat)
+    const lng = Number(parsed?.lng)
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
+    const c = parsed?.city
+    const city = c && Number.isFinite(Number(c.centerLat)) && Number.isFinite(Number(c.centerLng))
+      ? { id: c.id, name: String(c.name || 'Город'), centerLat: Number(c.centerLat), centerLng: Number(c.centerLng) }
+      : null
+    return { lat, lng, city }
+  } catch {
+    return null
+  }
+}
+
+const saveMapLocation = (lat: number, lng: number, city: MapCity | null = null) => {
+  try {
+    localStorage.setItem(STORAGE_MAP_LOCATION, JSON.stringify({ lat, lng, city }))
+  } catch {
+    // ignore storage failures
+  }
+}
+
+const loadCities = async (search = '') => {
+  citiesLoading.value = true
+  try {
+    const res = await api.get('/location/cities', {
+      params: search.trim() ? { search: search.trim() } : {}
+    })
+    cityResults.value = res.data || []
+  } catch {
+    cityResults.value = []
+  } finally {
+    citiesLoading.value = false
+  }
+}
+
+const openCityPicker = () => {
+  showCityPicker.value = !showCityPicker.value
+  showCompanyPopover.value = false
+  showCreateForm.value = false
+  if (showCityPicker.value) {
+    citySearch.value = ''
+    void loadCities('')
+  }
+}
+
+watch(citySearch, (value) => {
+  if (!showCityPicker.value) return
+  if (citySearchTimer) clearTimeout(citySearchTimer)
+  citySearchTimer = setTimeout(() => {
+    void loadCities(value)
+  }, 250)
+})
+
+const selectCity = async (city: any) => {
+  const centerLat = Number(city?.centerLat)
+  const centerLng = Number(city?.centerLng)
+  if (!Number.isFinite(centerLat) || !Number.isFinite(centerLng)) return
+  const normalized: MapCity = {
+    id: city.id,
+    name: city.name || 'Город',
+    centerLat,
+    centerLng
+  }
+  selectedCity.value = normalized
+  currentLat = centerLat
+  currentLng = centerLng
+  saveMapLocation(currentLat, currentLng, normalized)
+  showCityPicker.value = false
+  if (map) {
+    map.setCenter([currentLat, currentLng], 10, { duration: 250 })
+    await fetchEvents(map.getBounds())
+  }
+}
+
+const centerOnMyGpsAndClosePicker = async () => {
+  showCityPicker.value = false
+  await centerOnMyGps()
+}
 
 // «Ищу компанию» state
 const isLookingForCompany = ref(false)
@@ -158,8 +280,12 @@ const centerOnMyGps = async () => {
     const pos = await getBestPosition(8000)
     currentLat = pos.latitude
     currentLng = pos.longitude
+    const gpsCity: MapCity = { name: 'Моё местоположение', centerLat: currentLat, centerLng: currentLng }
+    selectedCity.value = gpsCity
+    saveMapLocation(currentLat, currentLng, gpsCity)
     if (map) {
       map.setCenter([currentLat, currentLng], 14, { duration: 250 })
+      await fetchEvents(map.getBounds())
     }
     if (authStore.isAuthenticated()) {
       await api.put('/profile/location', {
@@ -392,8 +518,8 @@ const updateMapMarkers = () => {
   if (!map || !ymaps) return
   map.geoObjects.removeAll()
 
-  // Rides
-  rides.value.forEach(ride => {
+  // Rides (respect active date/complexity filters)
+  filteredRides.value.forEach(ride => {
     const color = complexityColors[ride.complexity] || '#ff5a1f'
     const safeRideId = escapeHtml(ride.id)
     const safeTitle = escapeHtml(ride.title)
@@ -443,7 +569,7 @@ const updateMapMarkers = () => {
   })
 
   // Active Riders (highlighting those looking for company)
-  activeRiders.value.forEach(rider => {
+  visibleActiveRiders.value.forEach(rider => {
     const isLooking = !!rider.isLookingForCompany
     const isMe = rider.userId === authStore.user?.userId
     const isStreet = rider.vehicleCategoryName === 'Дорожный мотоцикл'
@@ -590,6 +716,81 @@ const panToQueryCoords = () => {
   }
 }
 
+const resolveInitialCenter = async () => {
+  let profileData: any = null
+  if (authStore.isAuthenticated() && authStore.user?.username) {
+    try {
+      const res = await api.get(`/profile/${authStore.user.username}`)
+      profileData = res.data
+      if (profileData) {
+        isLookingForCompany.value = !!profileData.isLookingForCompany
+        companyNote.value = profileData.lookingForCompanyNote || ''
+      }
+    } catch {
+      // keep going with defaults
+    }
+  }
+
+  const stored = readStoredMapLocation()
+  if (stored) {
+    currentLat = stored.lat
+    currentLng = stored.lng
+    selectedCity.value = stored.city || null
+    return { centerLat: currentLat, centerLng: currentLng, initialZoom: stored.city ? 10 : 12 }
+  }
+
+  // First visit: try GPS before falling back to city list
+  try {
+    const pos = await getBestPosition(4500)
+    currentLat = pos.latitude
+    currentLng = pos.longitude
+    saveMapLocation(currentLat, currentLng, null)
+    return { centerLat: currentLat, centerLng: currentLng, initialZoom: 12 }
+  } catch {
+    // GPS unavailable — fall back to profile city or city list
+  }
+
+  if (profileData?.cityLat && profileData?.cityLng) {
+    const city: MapCity = {
+      name: profileData.cityName || 'Мой город',
+      centerLat: Number(profileData.cityLat),
+      centerLng: Number(profileData.cityLng)
+    }
+    if (Number.isFinite(city.centerLat) && Number.isFinite(city.centerLng)) {
+      selectedCity.value = city
+      currentLat = city.centerLat
+      currentLng = city.centerLng
+      saveMapLocation(currentLat, currentLng, city)
+      return { centerLat: currentLat, centerLng: currentLng, initialZoom: 10 }
+    }
+  }
+
+  try {
+    const res = await api.get('/location/cities')
+    const cities = res.data || []
+    if (cities.length > 0) {
+      const first = cities[0]
+      const city: MapCity = {
+        id: first.id,
+        name: first.name || 'Город',
+        centerLat: Number(first.centerLat),
+        centerLng: Number(first.centerLng)
+      }
+      if (Number.isFinite(city.centerLat) && Number.isFinite(city.centerLng)) {
+        selectedCity.value = city
+        currentLat = city.centerLat
+        currentLng = city.centerLng
+        saveMapLocation(currentLat, currentLng, city)
+        return { centerLat: currentLat, centerLng: currentLng, initialZoom: 10 }
+      }
+    }
+  } catch {
+    // keep Moscow fallback
+  }
+
+  return { centerLat: currentLat, centerLng: currentLng, initialZoom: 10 }
+}
+
 const initMap = async () => {
   let centerLat = currentLat
   let centerLng = currentLng
@@ -601,20 +802,22 @@ const initMap = async () => {
     centerLat = qLat
     centerLng = qLng
     initialZoom = Number(route.query.zoom) || 15
-  } else if (authStore.isAuthenticated() && authStore.user?.username) {
-    try {
-      const res = await api.get(`/profile/${authStore.user.username}`)
-      if (res.data) {
-        if (res.data.cityLat) {
-          centerLat = res.data.cityLat
-          centerLng = res.data.cityLng
+    if (authStore.isAuthenticated() && authStore.user?.username) {
+      try {
+        const res = await api.get(`/profile/${authStore.user.username}`)
+        if (res.data) {
+          isLookingForCompany.value = !!res.data.isLookingForCompany
+          companyNote.value = res.data.lookingForCompanyNote || ''
         }
-        isLookingForCompany.value = !!res.data.isLookingForCompany
-        companyNote.value = res.data.lookingForCompanyNote || ''
+      } catch {
+        // ignore
       }
-    } catch {
-      // keep default center
     }
+  } else {
+    const resolved = await resolveInitialCenter()
+    centerLat = resolved.centerLat
+    centerLng = resolved.centerLng
+    initialZoom = resolved.initialZoom
   }
 
   ymaps = (window as any).ymaps
@@ -689,7 +892,7 @@ onMounted(() => {
     navigator.geolocation.getCurrentPosition(async (position) => {
       currentLat = position.coords.latitude
       currentLng = position.coords.longitude
-      if (map && route.query.lat === undefined) map.setCenter([currentLat, currentLng])
+      if (map && route.query.lat === undefined && !selectedCity.value) map.setCenter([currentLat, currentLng])
 
       try {
         await api.put('/profile/location', {
@@ -814,6 +1017,48 @@ onUnmounted(() => {
           <button class="tac-action-btn" @click="openCreateSpot">+ Спот</button>
           <router-link to="/rides/new" class="tac-action-btn primary">+ Рейд</router-link>
         </template>
+      </div>
+    </div>
+
+    <!-- City Picker -->
+    <button
+      v-if="!liveRideStore.activeRideId"
+      type="button"
+      class="city-pill-btn"
+      :class="{ active: showCityPicker }"
+      :title="selectedCity ? selectedCity.name : 'Выбрать город'"
+      @click="openCityPicker"
+    >
+      📍 <span class="city-pill-name">{{ selectedCity?.name || 'Выбрать город' }}</span>
+    </button>
+
+    <div v-if="showCityPicker" class="city-picker-panel">
+      <div class="city-picker-head">
+        <input
+          v-model="citySearch"
+          class="input-field city-search-input"
+          placeholder="Поиск города..."
+          maxlength="60"
+        />
+        <button type="button" class="close-form-btn" @click="showCityPicker = false">✕</button>
+      </div>
+      <button type="button" class="city-option-btn city-gps-option" @click="centerOnMyGpsAndClosePicker">
+        🎯 Моё местоположение
+      </button>
+      <div v-if="citiesLoading" class="city-loading">Загрузка городов...</div>
+      <div v-else class="city-results">
+        <button
+          v-for="city in cityResults"
+          :key="city.id"
+          type="button"
+          class="city-option-btn"
+          :class="{ selected: selectedCity?.id === city.id }"
+          @click="selectCity(city)"
+        >
+          <span>{{ city.name }}</span>
+          <small>{{ city.regionName }}</small>
+        </button>
+        <div v-if="cityResults.length === 0" class="city-empty">Город не найден</div>
       </div>
     </div>
 
@@ -944,7 +1189,7 @@ onUnmounted(() => {
               :class="{ active: sheetExpanded && activeTab === 'rides' }"
               @click.stop="openSheetTab('rides')"
             >
-              🏍️ <strong>{{ rides.length }}</strong>
+              🏍️ <strong>{{ filteredRides.length }}</strong>
             </button>
             <button
               class="summary-chip"
@@ -961,7 +1206,7 @@ onUnmounted(() => {
               }"
               @click.stop="openSheetTab('riders')"
             >
-              {{ lookingCount > 0 ? '🤝' : '👥' }} <strong>{{ activeRiders.length }}</strong>
+              {{ lookingCount > 0 ? '🤝' : '👥' }} <strong>{{ visibleActiveRiders.length }}</strong>
             </button>
             <button
               class="summary-chip sos-chip"
@@ -983,13 +1228,13 @@ onUnmounted(() => {
       <div v-if="sheetExpanded" class="sheet-body">
         <div class="sheet-tabs">
           <button :class="{ active: activeTab === 'rides' }" @click="activeTab = 'rides'">
-            Покатушки ({{ rides.length }})
+            Покатушки ({{ filteredRides.length }})
           </button>
           <button :class="{ active: activeTab === 'spots' }" @click="activeTab = 'spots'">
             Споты ({{ spots.length }})
           </button>
           <button :class="{ active: activeTab === 'riders' }" @click="activeTab = 'riders'">
-            Райдеры ({{ activeRiders.length }})
+            Райдеры ({{ visibleActiveRiders.length }})
           </button>
           <button :class="['sos-tab', { active: activeTab === 'sos' }]" @click="activeTab = 'sos'">
             SOS ({{ appStore.activeSosSignals.length }})
@@ -999,9 +1244,80 @@ onUnmounted(() => {
         <div class="sheet-list">
           <!-- Rides -->
           <template v-if="activeTab === 'rides'">
-            <div v-if="rides.length === 0" class="empty-state">
-              <p>В этой области пока нет покатушек для выбранного сезона.</p>
-              <router-link v-if="authStore.isAuthenticated()" to="/rides/new" class="empty-cta">
+            <div class="sheet-filters">
+              <div class="filter-row">
+                <button
+                  type="button"
+                  class="filter-chip"
+                  :class="{ active: rideDateFilter === 'all' }"
+                  @click="rideDateFilter = 'all'"
+                >
+                  Все даты
+                </button>
+                <button
+                  type="button"
+                  class="filter-chip"
+                  :class="{ active: rideDateFilter === 'today' }"
+                  @click="rideDateFilter = 'today'"
+                >
+                  Сегодня
+                </button>
+                <button
+                  type="button"
+                  class="filter-chip"
+                  :class="{ active: rideDateFilter === 'weekend' }"
+                  @click="rideDateFilter = 'weekend'"
+                >
+                  На выходных
+                </button>
+              </div>
+              <div class="filter-row">
+                <button
+                  type="button"
+                  class="filter-chip"
+                  :class="{ active: rideComplexityFilter === 'all' }"
+                  @click="rideComplexityFilter = 'all'"
+                >
+                  Все
+                </button>
+                <button
+                  type="button"
+                  class="filter-chip"
+                  :class="{ active: rideComplexityFilter === 1 }"
+                  @click="rideComplexityFilter = 1"
+                >
+                  Лайт
+                </button>
+                <button
+                  type="button"
+                  class="filter-chip"
+                  :class="{ active: rideComplexityFilter === 2 }"
+                  @click="rideComplexityFilter = 2"
+                >
+                  Средний
+                </button>
+                <button
+                  type="button"
+                  class="filter-chip"
+                  :class="{ active: rideComplexityFilter === 3 }"
+                  @click="rideComplexityFilter = 3"
+                >
+                  Хард
+                </button>
+              </div>
+            </div>
+            <div v-if="filteredRides.length === 0" class="empty-state">
+              <p v-if="rides.length > 0">Нет покатушек с выбранными фильтрами.</p>
+              <p v-else>В этой области пока нет покатушек для выбранного сезона.</p>
+              <button
+                v-if="rides.length > 0"
+                type="button"
+                class="empty-cta"
+                @click="rideDateFilter = 'all'; rideComplexityFilter = 'all'"
+              >
+                Сбросить фильтры
+              </button>
+              <router-link v-else-if="authStore.isAuthenticated()" to="/rides/new" class="empty-cta">
                 + Создать рейд
               </router-link>
               <router-link v-else to="/auth/login" class="empty-cta">
@@ -1009,7 +1325,7 @@ onUnmounted(() => {
               </router-link>
             </div>
             <div
-              v-for="ride in rides"
+              v-for="ride in filteredRides"
               :key="ride.id"
               class="tac-item-card"
               :style="{ borderLeftColor: complexityColors[ride.complexity] || 'var(--accent-primary)' }"
@@ -1057,25 +1373,41 @@ onUnmounted(() => {
 
           <!-- Riders -->
           <template v-else-if="activeTab === 'riders'">
-            <div v-if="liveRideStore.liveRidersList.length === 0 && activeRiders.length === 0" class="empty-state">
-              <p>Сейчас на карте нет активных райдеров.</p>
+            <div class="sheet-filters riders-filters">
+              <button
+                type="button"
+                class="filter-chip company-filter"
+                :class="{ active: onlyLookingCompany }"
+                @click="onlyLookingCompany = !onlyLookingCompany"
+              >
+                🤝 Только ищут компанию ({{ lookingCount }})
+              </button>
             </div>
             <div
-              v-for="lr in liveRideStore.liveRidersList"
-              :key="`live-${lr.userId}`"
-              class="tac-item-card live-rider-card"
-              @click="focusOnMap(lr.latitude, lr.longitude, 15)"
+              v-if="visibleActiveRiders.length === 0 && (onlyLookingCompany || liveRideStore.liveRidersList.length === 0)"
+              class="empty-state"
             >
-              <div class="item-top">
-                <span class="item-title">🟢 @{{ lr.username }}</span>
-                <span class="item-badge live-badge">{{ Math.round(lr.speedKmh || 0) }} км/ч · LIVE</span>
-              </div>
-              <div class="item-meta">
-                {{ lr.vehicleName ? `🏍️ ${lr.vehicleName}` : 'В колонне активного рейда' }}
-              </div>
+              <p v-if="onlyLookingCompany">Сейчас никто не ищет компанию. Попробуйте позже или включите статус «Ищу компанию».</p>
+              <p v-else>Сейчас на карте нет активных райдеров.</p>
             </div>
+            <template v-if="!onlyLookingCompany">
+              <div
+                v-for="lr in liveRideStore.liveRidersList"
+                :key="`live-${lr.userId}`"
+                class="tac-item-card live-rider-card"
+                @click="focusOnMap(lr.latitude, lr.longitude, 15)"
+              >
+                <div class="item-top">
+                  <span class="item-title">🟢 @{{ lr.username }}</span>
+                  <span class="item-badge live-badge">{{ Math.round(lr.speedKmh || 0) }} км/ч · LIVE</span>
+                </div>
+                <div class="item-meta">
+                  {{ lr.vehicleName ? `🏍️ ${lr.vehicleName}` : 'В колонне активного рейда' }}
+                </div>
+              </div>
+            </template>
             <div
-              v-for="rider in activeRiders"
+              v-for="rider in visibleActiveRiders"
               :key="rider.userId"
               class="tac-item-card"
               :class="rider.isLookingForCompany ? 'company-rider-card' : 'rider-card'"
@@ -1556,6 +1888,165 @@ onUnmounted(() => {
   display: flex;
   gap: 8px;
   margin-top: 8px;
+}
+
+/* City selector */
+.city-pill-btn {
+  position: absolute;
+  top: 62px;
+  left: 10px;
+  z-index: 945;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: calc(100% - 90px);
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #12161f;
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.city-pill-btn.active,
+.city-pill-btn:hover {
+  border-color: var(--accent-primary);
+}
+
+.city-pill-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.city-picker-panel {
+  position: absolute;
+  top: 102px;
+  left: 10px;
+  right: 10px;
+  max-width: 360px;
+  z-index: 1300;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 14px;
+  background: #141820;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+  box-sizing: border-box;
+}
+
+.city-picker-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.city-search-input {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.city-results {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.city-option-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: #1c222e;
+  color: #fff;
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.city-option-btn small {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.city-option-btn.selected,
+.city-option-btn:hover {
+  border-color: var(--accent-primary);
+}
+
+.city-gps-option {
+  justify-content: center;
+  color: var(--accent-primary);
+}
+
+.city-loading,
+.city-empty {
+  padding: 12px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+/* Map filters */
+.sheet-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.riders-filters {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.filter-chip {
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #141820;
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.filter-chip.active {
+  background: rgba(255, 90, 31, 0.16);
+  border-color: var(--accent-primary);
+  color: #fff;
+}
+
+.filter-chip.company-filter.active {
+  background: rgba(18, 183, 106, 0.18);
+  border-color: #12b76a;
+  color: #6ce9a6;
 }
 
 .mini-btn {

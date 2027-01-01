@@ -11,4 +11,6 @@ public class RideMember
     public User User { get; set; } = null!;
     public MemberStatus Status { get; set; }
     public DateTime JoinedAt { get; set; }
+    public RideCheckInStatus CheckInStatus { get; set; } = RideCheckInStatus.None;
+    public DateTime? CheckedInAt { get; set; }
 }

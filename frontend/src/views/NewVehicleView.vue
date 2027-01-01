@@ -4,6 +4,7 @@ import api from '../services/api'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import TuningConfigEditor from '../components/TuningConfigEditor.vue'
+import { compressImageFile } from '../utils/image'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -36,10 +37,10 @@ onMounted(async () => {
   }
 })
 
-const handleFileChange = (e: Event) => {
+const handleFileChange = async (e: Event) => {
   const input = e.target as HTMLInputElement
   if (input.files && input.files.length > 0) {
-    selectedFile.value = input.files[0]
+    selectedFile.value = await compressImageFile(input.files[0])
   }
 }
 

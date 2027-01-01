@@ -12,7 +12,7 @@ import {
   getPlatformName,
   DONATE_URL
 } from '../config/env'
-import { buildOfflineSosSms } from '../services/native'
+import { buildOfflineSosSms, getBestPosition } from '../services/native'
 import { isTelegramMiniApp, linkCurrentAccountToTelegram } from '../services/telegram'
 
 const authStore = useAuthStore()
@@ -35,6 +35,82 @@ const sosPhone = ref(getSosSmsPhone())
 const serverUrl = ref(getServerOrigin())
 const savedMsg = ref('')
 
+// Home privacy zone
+const privacyEnabled = ref(false)
+const privacyRadius = ref(1000)
+const privacyLat = ref<number | null>(null)
+const privacyLng = ref<number | null>(null)
+const privacySaving = ref(false)
+const privacyCoordsLoading = ref(false)
+const privacyMsg = ref('')
+const privacyError = ref('')
+
+const loadPrivacyZone = async () => {
+  try {
+    const res = await api.get('/profile/privacy-zone')
+    const radius = Number(res.data?.radiusMeters ?? res.data?.RadiusMeters ?? 0)
+    const lat = res.data?.latitude ?? res.data?.Latitude
+    const lng = res.data?.longitude ?? res.data?.Longitude
+    privacyRadius.value = radius > 0 ? radius : 1000
+    privacyLat.value = lat != null ? Number(lat) : null
+    privacyLng.value = lng != null ? Number(lng) : null
+    privacyEnabled.value = radius > 0
+  } catch {
+    // privacy zone not available yet — keep defaults
+  }
+}
+
+const useCurrentGpsForPrivacy = async () => {
+  privacyMsg.value = ''
+  privacyError.value = ''
+  privacyCoordsLoading.value = true
+  try {
+    const pos = await getBestPosition(8000)
+    privacyLat.value = pos.latitude
+    privacyLng.value = pos.longitude
+    privacyEnabled.value = true
+    if (![500, 1000, 2000].includes(Number(privacyRadius.value))) {
+      privacyRadius.value = 1000
+    }
+    privacyMsg.value = 'Координаты GPS получены — сохраните зону'
+    setTimeout(() => { privacyMsg.value = '' }, 3000)
+  } catch {
+    privacyError.value = 'Не удалось получить GPS-местоположение. Разрешите доступ к геолокации.'
+  } finally {
+    privacyCoordsLoading.value = false
+  }
+}
+
+const savePrivacyZone = async () => {
+  privacyMsg.value = ''
+  privacyError.value = ''
+  if (privacyEnabled.value && (privacyLat.value == null || privacyLng.value == null)) {
+    privacyError.value = 'Нажмите «Использовать текущее GPS-местоположение» или выключите зону.'
+    return
+  }
+  privacySaving.value = true
+  try {
+    const res = await api.put('/profile/privacy-zone', {
+      latitude: privacyEnabled.value ? privacyLat.value : null,
+      longitude: privacyEnabled.value ? privacyLng.value : null,
+      radiusMeters: privacyEnabled.value ? Number(privacyRadius.value) : 0
+    })
+    const radius = Number(res.data?.radiusMeters ?? res.data?.RadiusMeters ?? 0)
+    const lat = res.data?.latitude ?? res.data?.Latitude
+    const lng = res.data?.longitude ?? res.data?.Longitude
+    privacyRadius.value = radius > 0 ? radius : privacyRadius.value
+    privacyLat.value = lat != null ? Number(lat) : null
+    privacyLng.value = lng != null ? Number(lng) : null
+    privacyEnabled.value = radius > 0
+    privacyMsg.value = radius > 0 ? 'Домашняя зона сохранена' : 'Домашняя зона отключена'
+    setTimeout(() => { privacyMsg.value = '' }, 3000)
+  } catch (err: any) {
+    privacyError.value = err.response?.data?.Error || err.response?.data?.error || 'Не удалось сохранить домашнюю зону'
+  } finally {
+    privacySaving.value = false
+  }
+}
+
 const nativeMode = isNativeApp()
 const platform = getPlatformName()
 
@@ -47,6 +123,8 @@ onMounted(async () => {
     await nextTick()
     donateCard.value?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
+
+  void loadPrivacyZone()
 
   try {
     const cfg = await api.get('/auth/telegram/config')
@@ -176,6 +254,43 @@ const saveConnectionSettings = () => {
       <div class="actions">
         <button class="btn-primary" @click="saveLookingForCompany">Обновить статус</button>
         <span v-if="companySaved" class="ok-text">✓ Статус обновлён</span>
+      </div>
+    </div>
+
+    <div class="settings-card glass-panel">
+      <h3>🏠 Приватная домашняя зона</h3>
+      <p class="hint">
+        Защищает гараж от угона: на карте точные координаты дома смещаются на границу радиуса,
+        а начало и конец GPX-треков рядом с домом автоматически обрезаются.
+      </p>
+      <label class="toggle-row" style="margin-top: 10px;">
+        <span>Включить домашнюю зону</span>
+        <input type="checkbox" v-model="privacyEnabled" />
+      </label>
+      <template v-if="privacyEnabled">
+        <label class="field-label" style="margin-top: 12px;">Радиус зоны</label>
+        <select v-model.number="privacyRadius" class="input-glass privacy-select">
+          <option :value="500">500 м</option>
+          <option :value="1000">1 км</option>
+          <option :value="2000">2 км</option>
+        </select>
+        <p class="hint">
+          {{ privacyLat != null && privacyLng != null
+            ? `Точка дома: ${privacyLat.toFixed(5)}, ${privacyLng.toFixed(5)}`
+            : 'Координаты дома ещё не заданы' }}
+        </p>
+        <div class="actions">
+          <button class="btn-primary" :disabled="privacyCoordsLoading" @click="useCurrentGpsForPrivacy">
+            {{ privacyCoordsLoading ? 'Определяем...' : '📍 Использовать текущее GPS-местоположение' }}
+          </button>
+        </div>
+      </template>
+      <div class="actions">
+        <button class="btn-primary" :disabled="privacySaving" @click="savePrivacyZone">
+          {{ privacySaving ? 'Сохранение...' : 'Сохранить домашнюю зону' }}
+        </button>
+        <span v-if="privacyMsg" class="ok-text">✓ {{ privacyMsg }}</span>
+        <span v-if="privacyError" class="err-text">⚠️ {{ privacyError }}</span>
       </div>
     </div>
 
@@ -346,28 +461,10 @@ const saveConnectionSettings = () => {
   border-color: rgba(255, 90, 31, 0.28);
 }
 
-.donate-text {
-  line-height: 1.55;
-}
-
-.donate-btn {
-  display: inline-flex;
-  align-items: center;
-  text-decoration: none;
-  padding: 10px 16px;
-  border-radius: 8px;
-  background: var(--accent-primary);
-  color: #0b0e13;
-  font-weight: 800;
-}
-
-.donate-stub {
-  display: inline-block;
-  padding: 9px 14px;
-  border-radius: 8px;
-  border: 1px dashed rgba(255, 255, 255, 0.22);
-  color: var(--text-muted);
-  font-size: 0.85rem;
+.privacy-select {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 4px;
 }
 
 @media (max-width: 768px) {
@@ -387,6 +484,11 @@ const saveConnectionSettings = () => {
 
   .actions {
     gap: 8px;
+  }
+
+  .privacy-select {
+    width: 100%;
+    min-width: 0;
   }
 }
 </style>

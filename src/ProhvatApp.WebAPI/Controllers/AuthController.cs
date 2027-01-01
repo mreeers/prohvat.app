@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Security.Claims;
+using System.Text.Json;
 using System.Threading.Tasks;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -59,6 +60,36 @@ public class AuthController : ControllerBase
         try
         {
             var result = await _mediator.Send(new TelegramAuthCommand(request.InitData));
+            return Ok(result);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return StatusCode(503, new { Error = ex.Message });
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { Error = ex.Message });
+        }
+    }
+
+    [HttpPost("telegram/widget")]
+    [AllowAnonymous]
+    public async Task<ActionResult<AuthResultDto>> TelegramWidgetLogin([FromBody] Dictionary<string, JsonElement>? data)
+    {
+        if (data == null || data.Count == 0)
+            return Unauthorized(new { Error = "Пустые данные Telegram Login Widget." });
+
+        var fields = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var kv in data)
+        {
+            fields[kv.Key] = kv.Value.ValueKind == JsonValueKind.String
+                ? (kv.Value.GetString() ?? string.Empty)
+                : kv.Value.GetRawText();
+        }
+
+        try
+        {
+            var result = await _mediator.Send(new TelegramWidgetAuthCommand(fields));
             return Ok(result);
         }
         catch (InvalidOperationException ex)

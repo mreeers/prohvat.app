@@ -452,6 +452,12 @@ namespace ProhvatApp.Infrastructure.Migrations
                     b.Property<DateTime>("JoinedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("CheckInStatus")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("CheckedInAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
@@ -607,6 +613,15 @@ namespace ProhvatApp.Infrastructure.Migrations
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<double?>("HomePrivacyLat")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("HomePrivacyLng")
+                        .HasColumnType("double precision");
+
+                    b.Property<int>("HomePrivacyRadiusMeters")
+                        .HasColumnType("integer");
 
                     b.Property<bool>("IsLookingForCompany")
                         .HasColumnType("boolean");

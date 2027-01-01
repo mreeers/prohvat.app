@@ -64,7 +64,9 @@ public class GetRideByIdQueryHandler : IRequestHandler<GetRideByIdQuery, RideDet
                 Name = m.User?.Name ?? string.Empty,
                 Username = m.User?.Username ?? string.Empty,
                 AvatarUrl = m.User?.AvatarUrl ?? string.Empty,
-                JoinedAt = m.JoinedAt
+                JoinedAt = m.JoinedAt,
+                CheckInStatus = m.CheckInStatus.ToString(),
+                CheckedInAt = m.CheckedInAt
             }).ToList()
         };
 

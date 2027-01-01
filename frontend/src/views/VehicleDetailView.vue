@@ -6,6 +6,7 @@ import { useAuthStore } from '../stores/auth'
 import LikeButton from '../components/LikeButton.vue'
 import CommentSection from '../components/CommentSection.vue'
 import TuningConfigEditor from '../components/TuningConfigEditor.vue'
+import { compressImageFile } from '../utils/image'
 
 const route = useRoute()
 const router = useRouter()
@@ -47,9 +48,11 @@ const fetchVehicle = async () => {
   }
 }
 
-const handleFileChange = (e: Event) => {
+const handleFileChange = async (e: Event) => {
   const input = e.target as HTMLInputElement
-  if (input.files) selectedFiles.value = Array.from(input.files)
+  if (input.files && input.files.length > 0) {
+    selectedFiles.value = await Promise.all(Array.from(input.files).map((file) => compressImageFile(file)))
+  }
 }
 
 const submitLog = async () => {

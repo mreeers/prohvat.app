@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import api from '../services/api'
 import { useAuthStore } from '../stores/auth'
 import { useToast } from "vue-toastification"
+import { compressImageFile } from '../utils/image'
 
 const route = useRoute()
 const router = useRouter()
@@ -140,10 +141,10 @@ const saveProfile = async () => {
   }
 }
 
-const handleAvatarChange = (e: Event) => {
+const handleAvatarChange = async (e: Event) => {
   const target = e.target as HTMLInputElement
   if (target.files && target.files.length > 0) {
-    selectedAvatarFile.value = target.files[0]
+    selectedAvatarFile.value = await compressImageFile(target.files[0])
   }
 }
 

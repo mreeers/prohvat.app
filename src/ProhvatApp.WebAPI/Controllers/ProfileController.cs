@@ -134,6 +134,48 @@ public class ProfileController : ControllerBase
         return Ok(new { success });
     }
 
+    [HttpGet("privacy-zone")]
+    public async Task<IActionResult> GetPrivacyZone()
+    {
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userIdStr, out var userId)) return Unauthorized();
+
+        try
+        {
+            var result = await _mediator.Send(new GetPrivacyZoneQuery(userId));
+            return Ok(result);
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound();
+        }
+    }
+
+    [HttpPut("privacy-zone")]
+    public async Task<IActionResult> SetPrivacyZone([FromBody] SetPrivacyZoneRequest request)
+    {
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userIdStr, out var userId)) return Unauthorized();
+
+        try
+        {
+            var result = await _mediator.Send(new SetPrivacyZoneCommand(
+                userId,
+                request.Latitude,
+                request.Longitude,
+                request.RadiusMeters));
+            return Ok(result);
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound();
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
+
     [HttpGet("active-riders")]
     [AllowAnonymous]
     public async Task<IActionResult> GetActiveRiders()
@@ -227,4 +269,11 @@ public class UpdateProfileApiRequest
 public class ToggleVisibilityApiRequest
 {
     public bool IsVisible { get; set; }
+}
+
+public class SetPrivacyZoneRequest
+{
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public int RadiusMeters { get; set; }
 }

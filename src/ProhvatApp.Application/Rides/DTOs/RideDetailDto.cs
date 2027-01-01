@@ -46,4 +46,6 @@ public class RideMemberItemDto
     public string Username { get; set; } = string.Empty;
     public string AvatarUrl { get; set; } = string.Empty;
     public DateTime JoinedAt { get; set; }
+    public string CheckInStatus { get; set; } = "None";
+    public DateTime? CheckedInAt { get; set; }
 }

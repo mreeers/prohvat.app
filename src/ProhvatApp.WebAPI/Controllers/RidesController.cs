@@ -169,6 +169,35 @@ public class RidesController : ControllerBase
     }
 
     [Authorize]
+    [HttpPost("{id:guid}/checkin")]
+    public async Task<IActionResult> CheckInRide(Guid id, [FromBody] CheckInRideRequest request)
+    {
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userIdStr, out var userId)) return Unauthorized();
+
+        if (!Enum.TryParse<RideCheckInStatus>(request.Status, true, out var status))
+            return BadRequest(new { Error = "Некорректный статус чек-ина. Доступно: None, OnSite, Late10, Late30." });
+
+        try
+        {
+            var result = await _mediator.Send(new CheckInRideCommand(id, userId, status));
+            return Ok(result);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound();
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
+
+    [Authorize]
     [HttpPost("{id:guid}/start")]
     public async Task<IActionResult> StartRide(Guid id)
     {
@@ -397,6 +426,11 @@ public class UpdateRideRequest
 public class SaveLiveTrackRequest
 {
     public List<GpxPointDto>? Points { get; set; }
+}
+
+public class CheckInRideRequest
+{
+    public string Status { get; set; } = "OnSite";
 }
 
 public class CreateRideRequest

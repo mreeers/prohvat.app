@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Builder;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.OpenApi.Models;
 using ProhvatApp.Infrastructure;
+using ProhvatApp.Infrastructure.Persistence;
 using ProhvatApp.Application;
 using System.Reflection;
 
@@ -115,6 +117,13 @@ builder.Services.AddCors(options =>
 builder.Services.AddHostedService<ProhvatApp.WebAPI.Services.DataSeederService>();
 
 var app = builder.Build();
+
+// Apply pending EF Core migrations before background seeders and request handling.
+using (var scope = app.Services.CreateScope())
+{
+    var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    dbContext.Database.Migrate();
+}
 
 app.UseMiddleware<ProhvatApp.WebAPI.Middleware.GlobalExceptionHandlingMiddleware>();
 

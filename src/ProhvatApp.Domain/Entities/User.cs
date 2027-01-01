@@ -27,6 +27,11 @@ public class User
     public long? TelegramId { get; set; }
     public string? TelegramUsername { get; set; }
     public bool TelegramNotificationsEnabled { get; set; } = true;
+
+    // Private home zone (hide exact home coordinates)
+    public double? HomePrivacyLat { get; set; }
+    public double? HomePrivacyLng { get; set; }
+    public int HomePrivacyRadiusMeters { get; set; } = 0;
     
     // Navigation properties
     public List<Vehicle> Vehicles { get; set; } = new();

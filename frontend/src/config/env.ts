@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core'
 
 const STORAGE_SERVER_URL = 'prohvat_server_url'
 const STORAGE_SOS_PHONE = 'prohvat_sos_phone'
-const DEFAULT_MOBILE_SERVER_URL = 'http://192.168.1.197:8080'
+const DEFAULT_MOBILE_SERVER_URL = 'https://prohvat.app'
 const DEFAULT_SOS_SMS_PHONE = '+79000000000'
 
 // Добровольная поддержка проекта (Boosty / ЮMoney / СБП). Можно задать через VITE_DONATE_URL.

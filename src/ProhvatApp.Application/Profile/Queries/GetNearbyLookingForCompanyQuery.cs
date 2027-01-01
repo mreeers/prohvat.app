@@ -7,6 +7,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using NetTopologySuite;
 using NetTopologySuite.Geometries;
+using ProhvatApp.Application.Common.Helpers;
 using ProhvatApp.Application.Common.Interfaces;
 using ProhvatApp.Application.Profile.Commands;
 
@@ -69,9 +70,17 @@ public class GetNearbyLookingForCompanyQueryHandler : IRequestHandler<GetNearbyL
         return candidates
             .Select(u =>
             {
+                var masked = HomePrivacyHelper.ApplyHomePrivacy(
+                    u.LastKnownLocation!.Y,
+                    u.LastKnownLocation!.X,
+                    u.HomePrivacyLat,
+                    u.HomePrivacyLng,
+                    u.HomePrivacyRadiusMeters,
+                    u.Id);
+
                 var distKm = SetLookingForCompanyCommandHandler.CalculateDistanceKm(
                     origin.Y, origin.X,
-                    u.LastKnownLocation!.Y, u.LastKnownLocation!.X);
+                    masked.Latitude, masked.Longitude);
                 var primaryVehicle = u.Vehicles.FirstOrDefault();
 
                 return new NearbyCompanyRiderDto
@@ -83,8 +92,8 @@ public class GetNearbyLookingForCompanyQueryHandler : IRequestHandler<GetNearbyL
                     VehicleName = primaryVehicle != null ? $"{primaryVehicle.Brand} {primaryVehicle.Model}" : null,
                     VehicleCategoryName = primaryVehicle?.Category?.Name,
                     Note = u.LookingForCompanyNote,
-                    Latitude = u.LastKnownLocation.Y,
-                    Longitude = u.LastKnownLocation.X,
+                    Latitude = masked.Latitude,
+                    Longitude = masked.Longitude,
                     DistanceKm = distKm,
                     Since = u.LookingForCompanySince!.Value
                 };

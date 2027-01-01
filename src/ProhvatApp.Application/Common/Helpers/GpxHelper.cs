@@ -52,11 +52,7 @@ public static class GpxHelper
                 }
             }
 
-            double totalKm = 0;
-            for (int i = 1; i < points.Count; i++)
-            {
-                totalKm += CalculateDistanceKm(points[i - 1].Lat, points[i - 1].Lng, points[i].Lat, points[i].Lng);
-            }
+            double totalKm = CalculateTotalDistanceKm(points);
 
             return (points, Math.Round(totalKm, 2));
         }
@@ -64,6 +60,48 @@ public static class GpxHelper
         {
             return (points, 0);
         }
+    }
+
+    public static double CalculateTotalDistanceKm(IEnumerable<GpxPointDto>? points)
+    {
+        if (points == null) return 0;
+        var list = points.ToList();
+        double totalKm = 0;
+        for (int i = 1; i < list.Count; i++)
+        {
+            totalKm += CalculateDistanceKm(list[i - 1].Lat, list[i - 1].Lng, list[i].Lat, list[i].Lng);
+        }
+        return totalKm;
+    }
+
+    public static string BuildGpx(string title, IEnumerable<GpxPointDto> points)
+    {
+        var safeTitle = System.Security.SecurityElement.Escape(string.IsNullOrWhiteSpace(title) ? "PROHVAT Track" : title.Trim())
+            ?? "PROHVAT Track";
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+        sb.AppendLine("<gpx version=\"1.1\" creator=\"PROHVAT.APP\" xmlns=\"http://www.topografix.com/GPX/1/1\">");
+        sb.AppendLine("  <trk>");
+        sb.Append("    <name>").Append(safeTitle).AppendLine("</name>");
+        sb.AppendLine("    <trkseg>");
+        foreach (var pt in points)
+        {
+            var lat = pt.Lat.ToString("F6", CultureInfo.InvariantCulture);
+            var lng = pt.Lng.ToString("F6", CultureInfo.InvariantCulture);
+            if (pt.Ele.HasValue)
+            {
+                var ele = pt.Ele.Value.ToString("F1", CultureInfo.InvariantCulture);
+                sb.AppendLine($"      <trkpt lat=\"{lat}\" lon=\"{lng}\"><ele>{ele}</ele></trkpt>");
+            }
+            else
+            {
+                sb.AppendLine($"      <trkpt lat=\"{lat}\" lon=\"{lng}\" />");
+            }
+        }
+        sb.AppendLine("    </trkseg>");
+        sb.AppendLine("  </trk>");
+        sb.AppendLine("</gpx>");
+        return sb.ToString();
     }
 
     private static double CalculateDistanceKm(double lat1, double lon1, double lat2, double lon2)

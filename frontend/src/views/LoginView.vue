@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import api from '../services/api'
+import TelegramLoginButton from '../components/TelegramLoginButton.vue'
 
 const email = ref('')
 const password = ref('')
@@ -56,6 +57,8 @@ const login = async () => {
           {{ loading ? 'Входим...' : 'Войти' }}
         </button>
       </form>
+
+      <TelegramLoginButton />
 
       <p class="switch-mode">
         Нет аккаунта? <router-link to="/auth/register">Регистрация</router-link>

@@ -1,5 +1,6 @@
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using ProhvatApp.Application.Common.Helpers;
 using ProhvatApp.Application.Common.Interfaces;
 using System;
 using System.Collections.Generic;
@@ -58,14 +59,23 @@ public class GetActiveRidersQueryHandler : IRequestHandler<GetActiveRidersQuery,
                 var activelyLooking = u.IsLookingForCompany &&
                                       u.LookingForCompanySince.HasValue &&
                                       u.LookingForCompanySince.Value > companyCutoff;
+                var rawLat = u.LastKnownLocation!.Y; // NetTopologySuite: Y is Latitude
+                var rawLng = u.LastKnownLocation!.X; // NetTopologySuite: X is Longitude
+                var masked = HomePrivacyHelper.ApplyHomePrivacy(
+                    rawLat,
+                    rawLng,
+                    u.HomePrivacyLat,
+                    u.HomePrivacyLng,
+                    u.HomePrivacyRadiusMeters,
+                    u.Id);
 
                 return new ActiveRiderDto
                 {
                     UserId = u.Id,
                     Username = u.Username ?? u.Name,
                     AvatarUrl = u.AvatarUrl,
-                    Latitude = u.LastKnownLocation!.Y, // NetTopologySuite: Y is Latitude
-                    Longitude = u.LastKnownLocation!.X, // NetTopologySuite: X is Longitude
+                    Latitude = masked.Latitude,
+                    Longitude = masked.Longitude,
                     LocationUpdatedAt = u.LocationUpdatedAt ?? u.LookingForCompanySince ?? DateTime.UtcNow,
                     VehicleName = primaryVehicle != null ? $"{primaryVehicle.Brand} {primaryVehicle.Model}" : null,
                     VehicleCategoryName = primaryVehicle?.Category?.Name,

@@ -5,6 +5,7 @@ import { useAuthStore } from '../stores/auth'
 import { useToast } from 'vue-toastification'
 import api from '../services/api'
 import RideDetailModal from '../components/RideDetailModal.vue'
+import { compressImageFile } from '../utils/image'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -36,6 +37,14 @@ const newPost = ref({
   videoUrl: '',
   submitting: false
 })
+const selectedPostImage = ref<File | null>(null)
+
+const handlePostImageChange = async (e: Event) => {
+  const input = e.target as HTMLInputElement
+  if (input.files && input.files.length > 0) {
+    selectedPostImage.value = await compressImageFile(input.files[0])
+  }
+}
 
 const fetchUserVehicles = async () => {
   if (!authStore.isAuthenticated()) return
@@ -192,6 +201,9 @@ const submitNewPost = async () => {
     if (newPost.value.imageUrl.trim()) {
       formData.append('ImageUrls', newPost.value.imageUrl.trim())
     }
+    if (selectedPostImage.value) {
+      formData.append('Images', selectedPostImage.value)
+    }
 
     await api.post(`/vehicles/${newPost.value.vehicleId}/logs`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' }
@@ -202,6 +214,7 @@ const submitNewPost = async () => {
     newPost.value.content = ''
     newPost.value.imageUrl = ''
     newPost.value.videoUrl = ''
+    selectedPostImage.value = null
     showPostForm.value = false
 
     // Refresh feed
@@ -382,6 +395,17 @@ watch(selectedSeason, () => {
               placeholder="https://..." 
               class="input-text"
             />
+          </div>
+
+          <div class="form-group">
+            <label>Фото с устройства (сжимается автоматически):</label>
+            <input
+              type="file"
+              accept="image/*"
+              class="input-text"
+              @change="handlePostImageChange"
+            />
+            <span v-if="selectedPostImage" class="file-hint">📎 {{ selectedPostImage.name }}</span>
           </div>
 
           <div class="form-actions">

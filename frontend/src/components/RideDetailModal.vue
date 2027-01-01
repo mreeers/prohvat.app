@@ -38,6 +38,116 @@ const deletingRide = ref(false)
 const leavingRide = ref(false)
 const sharing = ref(false)
 
+// Weather at meeting point
+const rideWeather = ref<null | {
+  temp: number
+  precipProb: number | null
+  precipMm: number | null
+  wind: number
+  code: number
+  time: string
+  icon: string
+}>(null)
+
+const weatherIcon = (code: number) => {
+  if (code === 0) return '☀️'
+  if (code === 1 || code === 2) return '⛅'
+  if (code === 3) return '☁️'
+  if (code === 45 || code === 48) return '🌫️'
+  if ((code >= 51 && code <= 57) || (code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return '🌧️'
+  if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) return '❄️'
+  if (code >= 95) return '⛈️'
+  return '🌤️'
+}
+
+const fetchRideWeather = async () => {
+  const ride = fullRide.value || props.ride
+  const lat = Number(ride?.startLat)
+  const lng = Number(ride?.startLng)
+  const eventDate = new Date(ride?.eventDate)
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Number.isNaN(eventDate.getTime())) {
+    rideWeather.value = null
+    return
+  }
+
+  const targetDate = eventDate.toISOString().slice(0, 10)
+  const targetHour = `${targetDate}T${String(eventDate.getUTCHours()).padStart(2, '0')}:00`
+  try {
+    const res = await fetch(
+      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}` +
+      `&hourly=temperature_2m,precipitation,precipitation_probability,weather_code,wind_speed_10m` +
+      `&start_date=${targetDate}&end_date=${targetDate}&timezone=UTC`
+    )
+    if (!res.ok) throw new Error(`weather ${res.status}`)
+    const data = await res.json()
+    const times: string[] = data?.hourly?.time || []
+    if (times.length === 0) throw new Error('no hourly data')
+
+    let idx = times.findIndex(t => t === targetHour || t.startsWith(targetHour))
+    if (idx < 0) {
+      const targetMs = Date.parse(`${targetHour}:00Z`)
+      let best = 0
+      let bestDiff = Number.POSITIVE_INFINITY
+      times.forEach((t, i) => {
+        const parsed = Date.parse(t.endsWith('Z') ? t : `${t}Z`)
+        if (!Number.isFinite(parsed)) return
+        const diff = Math.abs(parsed - targetMs)
+        if (diff < bestDiff) {
+          bestDiff = diff
+          best = i
+        }
+      })
+      idx = best
+    }
+
+    const temp = Number(data.hourly.temperature_2m?.[idx])
+    if (!Number.isFinite(temp)) throw new Error('no temperature')
+
+    const precipProbRaw = data.hourly.precipitation_probability?.[idx]
+    const precipMmRaw = data.hourly.precipitation?.[idx]
+    const windRaw = Number(data.hourly.wind_speed_10m?.[idx])
+    const codeRaw = Number(data.hourly.weather_code?.[idx])
+
+    rideWeather.value = {
+      temp,
+      precipProb: precipProbRaw == null ? null : Number(precipProbRaw),
+      precipMm: precipMmRaw == null ? null : Number(precipMmRaw),
+      wind: Number.isFinite(windRaw) ? windRaw : 0,
+      code: Number.isFinite(codeRaw) ? codeRaw : 0,
+      time: times[idx],
+      icon: weatherIcon(Number.isFinite(codeRaw) ? codeRaw : 0)
+    }
+  } catch {
+    rideWeather.value = null
+  }
+}
+
+// Check-in at meeting point
+const savingCheckIn = ref(false)
+const checkInOptions = [
+  { value: 'OnSite', label: '✅ Я на месте' },
+  { value: 'Late10', label: '⏰ Опаздываю на 10 мин' },
+  { value: 'Late30', label: '⏰ Опаздываю на 30 мин' }
+]
+
+const checkInLabel = (status: string) => {
+  switch (status) {
+    case 'OnSite': return '✅ На месте'
+    case 'Late10': return '⏰ Опаздывает на 10 мин'
+    case 'Late30': return '⏰ Опаздывает на 30 мин'
+    default: return ''
+  }
+}
+
+const canCheckIn = computed(() => authStore.isAuthenticated() && (isOrganizer.value || isMember.value))
+
+const myCheckInStatus = computed(() => {
+  const uid = authStore.user?.userId
+  if (!uid) return 'None'
+  const member = (fullRide.value?.members || []).find((m: any) => String(m.userId) === String(uid))
+  return member?.checkInStatus || 'None'
+})
+
 const currentRideId = computed(() => props.ride?.id || props.ride?.targetId || fullRide.value?.id || '')
 
 const toLocalDateTimeInput = (value: any) => {
@@ -122,6 +232,20 @@ const leaveRide = async () => {
   }
 }
 
+const checkInRide = async (status: string) => {
+  if (!canCheckIn.value) return
+  savingCheckIn.value = true
+  try {
+    await api.post(`/rides/${currentRideId.value}/checkin`, { status })
+    toast.success(status === 'None' ? 'Чек-ин сброшен' : 'Статус на точке сбора обновлён')
+    await fetchRideData()
+  } catch (err: any) {
+    toast.error(err.response?.data?.Error || err.response?.data?.error || 'Не удалось обновить чек-ин.')
+  } finally {
+    savingCheckIn.value = false
+  }
+}
+
 const shareRide = async () => {
   sharing.value = true
   try {
@@ -185,6 +309,7 @@ const fetchRideData = async () => {
     isMember.value = res.data.isJoined || false
     newStatus.value = res.data.status || 1
     newReport.value = res.data.report || ''
+    void fetchRideWeather()
 
     // Fetch reviews
     try {
@@ -574,6 +699,23 @@ watch(activeTab, async (val) => {
             </div>
           </div>
 
+          <!-- Weather at meeting point -->
+          <div v-if="rideWeather" class="weather-widget glass-panel">
+            <div class="weather-main">
+              <span class="weather-icon">{{ rideWeather.icon }}</span>
+              <div class="weather-temp-block">
+                <strong class="weather-temp">{{ Math.round(rideWeather.temp) }}°C</strong>
+                <span class="weather-caption">Погода на время старта</span>
+              </div>
+            </div>
+            <div class="weather-metrics">
+              <span class="weather-metric">
+                💧 {{ rideWeather.precipProb != null ? `${Math.round(rideWeather.precipProb)}%` : '—' }}<template v-if="rideWeather.precipMm != null && rideWeather.precipMm > 0"> · {{ rideWeather.precipMm.toFixed(1) }} мм</template>
+              </span>
+              <span class="weather-metric">💨 {{ rideWeather.wind.toFixed(1) }} м/с</span>
+            </div>
+          </div>
+
           <!-- Details Grid -->
           <div v-show="!editing" class="details-grid">
             <div class="detail-card glass-panel">
@@ -620,6 +762,37 @@ watch(activeTab, async (val) => {
             </button>
             <div v-else class="joined-badge">
               ✅ Вы в списке участников этого заезда!
+            </div>
+          </div>
+
+          <!-- Check-in at meeting point -->
+          <div v-if="canCheckIn" class="checkin-panel glass-panel">
+            <div class="checkin-head">
+              <h4>📍 Чек-ин на точке сбора</h4>
+              <span v-if="myCheckInStatus !== 'None'" class="checkin-current">{{ checkInLabel(myCheckInStatus) }}</span>
+            </div>
+            <p class="checkin-hint">Отметьтесь, когда приедете на старт — остальные участники увидят ваш статус в списке.</p>
+            <div class="checkin-actions">
+              <button
+                v-for="opt in checkInOptions"
+                :key="opt.value"
+                type="button"
+                class="checkin-btn"
+                :class="{ active: myCheckInStatus === opt.value, late: opt.value !== 'OnSite' }"
+                :disabled="savingCheckIn"
+                @click="checkInRide(opt.value)"
+              >
+                {{ opt.label }}
+              </button>
+              <button
+                v-if="myCheckInStatus !== 'None'"
+                type="button"
+                class="checkin-btn clear"
+                :disabled="savingCheckIn"
+                @click="checkInRide('None')"
+              >
+                Сбросить
+              </button>
             </div>
           </div>
 
@@ -698,6 +871,13 @@ watch(activeTab, async (val) => {
                 </router-link>
                 <span class="member-role">
                   {{ member.userId === (fullRide.organizerId || ride.organizerId) ? '👑 Организатор' : 'Райдер' }}
+                </span>
+                <span
+                  v-if="member.checkInStatus && member.checkInStatus !== 'None'"
+                  class="member-checkin-badge"
+                  :class="`checkin-${member.checkInStatus}`"
+                >
+                  {{ checkInLabel(member.checkInStatus) }}
                 </span>
               </div>
             </div>
@@ -1411,5 +1591,177 @@ watch(activeTab, async (val) => {
   padding: 30px 0;
   color: #777;
   font-size: 0.95rem;
+}
+.weather-widget {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(0, 200, 255, 0.25);
+  background: rgba(0, 200, 255, 0.06);
+}
+
+.weather-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.weather-icon {
+  font-size: 1.8rem;
+  line-height: 1;
+}
+
+.weather-temp-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.weather-temp {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #fff;
+}
+
+.weather-caption {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.weather-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.weather-metric {
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: #1c222e;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #d0d5dd;
+}
+
+.checkin-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(18, 183, 106, 0.3);
+  background: rgba(18, 183, 106, 0.06);
+}
+
+.checkin-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.checkin-head h4 {
+  margin: 0;
+  font-size: 0.95rem;
+  color: #6ce9a6;
+}
+
+.checkin-current {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(18, 183, 106, 0.18);
+  border: 1px solid rgba(18, 183, 106, 0.4);
+  color: #6ce9a6;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.checkin-hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.checkin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.checkin-btn {
+  padding: 8px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #1c222e;
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.checkin-btn.late {
+  border-color: rgba(247, 144, 9, 0.4);
+  color: #fec84b;
+}
+
+.checkin-btn.active {
+  background: rgba(18, 183, 106, 0.2);
+  border-color: #12b76a;
+  color: #6ce9a6;
+}
+
+.checkin-btn.late.active {
+  background: rgba(247, 144, 9, 0.16);
+  border-color: #f79009;
+  color: #fec84b;
+}
+
+.checkin-btn.clear {
+  color: #fda29b;
+  border-color: rgba(240, 68, 56, 0.4);
+}
+
+.checkin-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.member-checkin-badge {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(18, 183, 106, 0.16);
+  border: 1px solid rgba(18, 183, 106, 0.4);
+  color: #6ce9a6;
+}
+
+.member-checkin-badge.checkin-Late10,
+.member-checkin-badge.checkin-Late30 {
+  background: rgba(247, 144, 9, 0.14);
+  border-color: rgba(247, 144, 9, 0.4);
+  color: #fec84b;
+}
+
+@media (max-width: 768px) {
+  .weather-widget {
+    align-items: flex-start;
+  }
+
+  .checkin-actions {
+    flex-direction: column;
+  }
+
+  .checkin-btn {
+    width: 100%;
+  }
 }
 </style>
