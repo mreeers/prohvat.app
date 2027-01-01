@@ -38,6 +38,7 @@ services:
       - redis
       - rabbitmq
       - mongo
+      - minio
     restart: unless-stopped
 
   frontend:

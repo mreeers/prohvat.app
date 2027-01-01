@@ -1,4 +1,5 @@
 using System;
+using System.Security.Authentication;
 using System.Threading;
 using System.Threading.Tasks;
 using MediatR;
@@ -24,13 +25,13 @@ public class LoginUserCommandHandler : IRequestHandler<LoginUserCommand, AuthRes
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == request.Email, cancellationToken);
         if (user == null)
         {
-            throw new Exception("Invalid credentials");
+            throw new AuthenticationException("Неверный email или пароль.");
         }
 
         bool isPasswordValid = BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash);
         if (!isPasswordValid)
         {
-            throw new Exception("Invalid credentials");
+            throw new AuthenticationException("Неверный email или пароль.");
         }
 
         var token = _jwtProvider.GenerateToken(user);

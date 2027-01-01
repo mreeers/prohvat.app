@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using System.Net;
+using System.Security.Authentication;
 using System.Text.Json;
 
 namespace ProhvatApp.WebAPI.Middleware;
@@ -52,11 +53,32 @@ public class GlobalExceptionHandlingMiddleware
                     .ToDictionary(g => g.Key, g => g.ToArray());
                 break;
 
+            case AuthenticationException authException:
+                context.Response.StatusCode = (int)HttpStatusCode.Unauthorized;
+                response.Title = "Unauthorized";
+                response.Status = (int)HttpStatusCode.Unauthorized;
+                response.Detail = authException.Message;
+                break;
+
             case UnauthorizedAccessException:
                 context.Response.StatusCode = (int)HttpStatusCode.Forbidden;
                 response.Title = "Forbidden";
                 response.Status = (int)HttpStatusCode.Forbidden;
                 response.Detail = exception.Message;
+                break;
+
+            case KeyNotFoundException notFoundException:
+                context.Response.StatusCode = (int)HttpStatusCode.NotFound;
+                response.Title = "Not Found";
+                response.Status = (int)HttpStatusCode.NotFound;
+                response.Detail = notFoundException.Message;
+                break;
+
+            case InvalidOperationException conflictException:
+                context.Response.StatusCode = (int)HttpStatusCode.Conflict;
+                response.Title = "Conflict";
+                response.Status = (int)HttpStatusCode.Conflict;
+                response.Detail = conflictException.Message;
                 break;
 
             case ArgumentException argumentException:

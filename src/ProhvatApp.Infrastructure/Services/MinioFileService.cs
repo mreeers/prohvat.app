@@ -1,15 +1,21 @@
+using Amazon.Runtime;
 using Amazon.S3;
-using Amazon.S3.Transfer;
+using Amazon.S3.Model;
+using Amazon.S3.Util;
 using Microsoft.Extensions.Configuration;
 using ProhvatApp.Application.Common.Interfaces;
 using System;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace ProhvatApp.Infrastructure.Services;
 
 public class MinioFileService : IFileService
 {
+    private static readonly SemaphoreSlim BucketInitLock = new(1, 1);
+    private static volatile bool _bucketInitialized;
+
     private readonly IAmazonS3 _s3Client;
     private readonly string _bucketName;
     private readonly string _endpointUrl;
@@ -19,7 +25,11 @@ public class MinioFileService : IFileService
         var s3Config = new AmazonS3Config
         {
             ServiceURL = configuration["S3Storage:Endpoint"],
-            ForcePathStyle = true // Required for MinIO
+            ForcePathStyle = true, // Required for MinIO
+            AuthenticationRegion = "us-east-1", // Avoid AWS region/IMDS lookup hangs
+            Timeout = TimeSpan.FromSeconds(15),
+            RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
+            ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED
         };
 
         _s3Client = new AmazonS3Client(
@@ -29,56 +39,83 @@ public class MinioFileService : IFileService
         );
 
         _bucketName = configuration["S3Storage:BucketName"] ?? "prohvat";
-        _endpointUrl = configuration["S3Storage:PublicEndpoint"] ?? configuration["S3Storage:Endpoint"] ?? "http://localhost:9000";
+        _endpointUrl = (configuration["S3Storage:PublicEndpoint"] ?? configuration["S3Storage:Endpoint"] ?? "http://localhost:9000").TrimEnd('/');
     }
 
     public async Task<string> UploadFileAsync(Stream fileStream, string fileName, string contentType)
     {
-        // Check if bucket exists, if not, create it
-        var bucketExists = await Amazon.S3.Util.AmazonS3Util.DoesS3BucketExistV2Async(_s3Client, _bucketName);
-        if (!bucketExists)
-        {
-            var putBucketRequest = new Amazon.S3.Model.PutBucketRequest
-            {
-                BucketName = _bucketName,
-                UseClientRegion = true
-            };
-            await _s3Client.PutBucketAsync(putBucketRequest);
-            
-            // Set bucket policy for public read access
-            var policy = $@"{{
-              ""Version"": ""2012-10-17"",
-              ""Statement"": [
-                {{
-                  ""Action"": [""s3:GetObject""],
-                  ""Effect"": ""Allow"",
-                  ""Principal"": {{""AWS"": [""*""]}},
-                  ""Resource"": [""arn:aws:s3:::{_bucketName}/*""]
-                }}
-              ]
-            }}";
-            // We set policy manually because CannedACL might not be enough depending on MinIO config
-            await _s3Client.PutBucketPolicyAsync(new Amazon.S3.Model.PutBucketPolicyRequest
-            {
-                BucketName = _bucketName,
-                Policy = policy
-            });
-        }
+        await EnsureBucketExistsAsync();
 
         var uniqueFileName = $"{Guid.NewGuid()}_{Path.GetFileName(fileName)}";
-        
-        var uploadRequest = new TransferUtilityUploadRequest
+
+        if (fileStream.CanSeek)
         {
-            InputStream = fileStream,
-            Key = uniqueFileName,
+            fileStream.Position = 0;
+        }
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+
+        var putRequest = new PutObjectRequest
+        {
             BucketName = _bucketName,
-            ContentType = contentType
+            Key = uniqueFileName,
+            InputStream = fileStream,
+            ContentType = string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType,
+            AutoCloseStream = false,
+            DisablePayloadSigning = true,
+            DisableDefaultChecksumValidation = true
         };
 
-        var transferUtility = new TransferUtility(_s3Client);
-        await transferUtility.UploadAsync(uploadRequest);
+        await _s3Client.PutObjectAsync(putRequest, cts.Token);
 
-        // Return the public URL to access the file
         return $"{_endpointUrl}/{_bucketName}/{uniqueFileName}";
+    }
+
+    private async Task EnsureBucketExistsAsync()
+    {
+        if (_bucketInitialized)
+            return;
+
+        await BucketInitLock.WaitAsync();
+        try
+        {
+            if (_bucketInitialized)
+                return;
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var bucketExists = await AmazonS3Util.DoesS3BucketExistV2Async(_s3Client, _bucketName);
+            if (!bucketExists)
+            {
+                await _s3Client.PutBucketAsync(new PutBucketRequest
+                {
+                    BucketName = _bucketName,
+                    UseClientRegion = true
+                }, cts.Token);
+
+                var policy = $@"{{
+                  ""Version"": ""2012-10-17"",
+                  ""Statement"": [
+                    {{
+                      ""Action"": [""s3:GetObject""],
+                      ""Effect"": ""Allow"",
+                      ""Principal"": {{""AWS"": [""*""]}},
+                      ""Resource"": [""arn:aws:s3:::{_bucketName}/*""]
+                    }}
+                  ]
+                }}";
+
+                await _s3Client.PutBucketPolicyAsync(new PutBucketPolicyRequest
+                {
+                    BucketName = _bucketName,
+                    Policy = policy
+                }, cts.Token);
+            }
+
+            _bucketInitialized = true;
+        }
+        finally
+        {
+            BucketInitLock.Release();
+        }
     }
 }

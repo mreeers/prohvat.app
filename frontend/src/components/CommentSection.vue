@@ -2,6 +2,7 @@
 import { ref, onMounted } from 'vue'
 import api from '../services/api'
 import { useAuthStore } from '../stores/auth'
+import { escapeHtml } from '../utils/html'
 
 const props = defineProps<{
   targetType: number,
@@ -39,7 +40,8 @@ const postComment = async () => {
 }
 
 const highlightMentions = (text: string) => {
-  return text.replace(/@(\w+)/g, '<span class="mention">@$1</span>')
+  const safe = escapeHtml(text)
+  return safe.replace(/@([a-zA-Z0-9_.-]+)/g, '<span class="mention">@$1</span>')
 }
 
 onMounted(() => {

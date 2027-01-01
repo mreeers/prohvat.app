@@ -26,7 +26,7 @@ public class RegisterUserCommandHandler : IRequestHandler<RegisterUserCommand, A
         var emailExists = await _context.Users.AnyAsync(u => u.Email == request.Email, cancellationToken);
         if (emailExists)
         {
-            throw new Exception("Email already exists"); // In a real app, use custom exceptions
+            throw new InvalidOperationException("Пользователь с таким email уже зарегистрирован.");
         }
 
         // Hash password

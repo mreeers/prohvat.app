@@ -33,14 +33,21 @@ public class TelegramController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> Webhook([FromBody] JsonElement update, CancellationToken cancellationToken)
     {
-        var configuredSecret = (_configuration["Telegram:WebhookSecret"] ?? string.Empty).Trim();
-        if (!string.IsNullOrWhiteSpace(configuredSecret))
+        if (!_telegramBotService.IsConfigured)
         {
-            var providedSecret = Request.Headers["X-Telegram-Bot-Api-Secret-Token"].ToString();
-            if (!string.Equals(configuredSecret, providedSecret, StringComparison.Ordinal))
-            {
-                return Unauthorized();
-            }
+            return StatusCode(503, new { Error = "Telegram bot is not configured." });
+        }
+
+        var configuredSecret = (_configuration["Telegram:WebhookSecret"] ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(configuredSecret))
+        {
+            return StatusCode(503, new { Error = "Telegram webhook secret is not configured." });
+        }
+
+        var providedSecret = Request.Headers["X-Telegram-Bot-Api-Secret-Token"].ToString();
+        if (!string.Equals(configuredSecret, providedSecret, StringComparison.Ordinal))
+        {
+            return Unauthorized();
         }
 
         if (!update.TryGetProperty("message", out var messageEl))

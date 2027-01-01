@@ -472,11 +472,35 @@ h3 {
   margin-top: 4px;
 }
 @media (max-width: 768px) {
+  .create-ride-container {
+    padding: 12px;
+    overflow-x: hidden;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
   .form-layout {
     flex-direction: column;
+    padding: 16px;
+    gap: 18px;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .form-row {
+    flex-direction: column;
+    gap: 12px;
+  }
+  .form-group {
+    min-width: 0;
+    width: 100%;
+  }
+  .input-field {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
   }
   .mini-map {
-    min-height: 400px;
+    min-height: 300px;
   }
 }
 </style>

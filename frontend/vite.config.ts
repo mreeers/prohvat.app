@@ -4,6 +4,19 @@ import vue from '@vitejs/plugin-vue'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [vue()],
+  build: {
+    rolldownOptions: {
+      onwarn(warning, defaultHandler) {
+        if (
+          warning.code === 'INVALID_ANNOTATION' &&
+          warning.id?.includes('@microsoft/signalr')
+        ) {
+          return
+        }
+        defaultHandler(warning)
+      }
+    }
+  },
   server: {
     proxy: {
       '/api': {

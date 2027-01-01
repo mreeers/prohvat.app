@@ -26,7 +26,9 @@ public class ProhvatHub : Hub
 
     private static readonly ConcurrentDictionary<Guid, CachedRiderProfile> ProfileCache = new();
     private static readonly ConcurrentDictionary<Guid, DateTime> LastDbLocationUpdate = new();
+    private static readonly ConcurrentDictionary<(Guid RideId, Guid UserId), DateTime> RideAccessCache = new();
     private static readonly TimeSpan ProfileCacheTtl = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan RideAccessCacheTtl = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan DbLocationThrottle = TimeSpan.FromSeconds(30);
 
     public ProhvatHub(
@@ -42,6 +44,10 @@ public class ProhvatHub : Hub
     // --- Chat ---
     public async Task JoinConversation(Guid conversationId)
     {
+        var userId = GetCurrentUserId();
+        if (!await IsConversationParticipantAsync(conversationId, userId))
+            throw new HubException("Нет доступа к этому диалогу.");
+
         await Groups.AddToGroupAsync(Context.ConnectionId, $"Conversation_{conversationId}");
     }
 
@@ -52,22 +58,26 @@ public class ProhvatHub : Hub
 
     public async Task SendMessage(Guid conversationId, string text)
     {
-        var userIdStr = Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (Guid.TryParse(userIdStr, out var userId))
-        {
-            var command = new SendChatMessageCommand(conversationId, userId, text);
-            var result = await _mediator.Send(command);
+        var userId = GetCurrentUserId();
+        if (!await IsConversationParticipantAsync(conversationId, userId))
+            throw new HubException("Нет доступа к этому диалогу.");
 
-            if (result != null)
-            {
-                await Clients.Group($"Conversation_{conversationId}").SendAsync("ReceiveMessage", result);
-            }
+        var command = new SendChatMessageCommand(conversationId, userId, text);
+        var result = await _mediator.Send(command);
+
+        if (result != null)
+        {
+            await Clients.Group($"Conversation_{conversationId}").SendAsync("ReceiveMessage", result);
         }
     }
 
     // --- Ride Live Tracking ---
     public async Task<IReadOnlyList<RiderLivePositionDto>> JoinRideTracking(Guid rideId)
     {
+        var userId = GetCurrentUserId();
+        if (!await IsRideParticipantAsync(rideId, userId))
+            throw new HubException("Нет доступа к отслеживанию этой покатушки.");
+
         await Groups.AddToGroupAsync(Context.ConnectionId, $"RideLive_{rideId}");
         return _liveTracker.GetActivePositions(rideId);
     }
@@ -87,20 +97,25 @@ public class ProhvatHub : Hub
         }
     }
 
+    public Task SendRideLocationBasic(Guid rideId, double latitude, double longitude)
+    {
+        return SendRideLocation(rideId, latitude, longitude, null, null, null);
+    }
+
     public async Task SendRideLocation(
         Guid rideId,
         double latitude,
         double longitude,
-        double? speedKmh = null,
-        double? heading = null,
-        double? accuracy = null)
+        double? speedKmh,
+        double? heading,
+        double? accuracy)
     {
         if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180)
             return;
 
-        var userIdStr = Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (!Guid.TryParse(userIdStr, out var userId))
-            return;
+        var userId = GetCurrentUserId();
+        if (!await IsRideParticipantAsync(rideId, userId))
+            throw new HubException("Нет доступа к отправке геолокации в эту покатушку.");
 
         var profile = await GetOrLoadRiderProfileAsync(userId);
         var now = DateTime.UtcNow;
@@ -130,6 +145,48 @@ public class ProhvatHub : Hub
             LastDbLocationUpdate[userId] = now;
             await PersistLastKnownLocationAsync(userId, latitude, longitude, now);
         }
+    }
+
+    private Guid GetCurrentUserId()
+    {
+        var userIdStr = Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userIdStr, out var userId))
+            throw new HubException("Unauthorized");
+        return userId;
+    }
+
+    private async Task<bool> IsConversationParticipantAsync(Guid conversationId, Guid userId)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+
+        return await context.ConversationParticipants
+            .AsNoTracking()
+            .AnyAsync(p => p.ConversationId == conversationId && p.UserId == userId);
+    }
+
+    private async Task<bool> IsRideParticipantAsync(Guid rideId, Guid userId)
+    {
+        var now = DateTime.UtcNow;
+        var cacheKey = (rideId, userId);
+        if (RideAccessCache.TryGetValue(cacheKey, out var cachedAt) && (now - cachedAt) < RideAccessCacheTtl)
+        {
+            return true;
+        }
+
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+
+        var hasAccess = await context.Rides
+            .AsNoTracking()
+            .AnyAsync(r => r.Id == rideId && (r.OrganizerId == userId || r.Members.Any(m => m.UserId == userId)));
+
+        if (hasAccess)
+        {
+            RideAccessCache[cacheKey] = now;
+        }
+
+        return hasAccess;
     }
 
     private async Task<CachedRiderProfile> GetOrLoadRiderProfileAsync(Guid userId)

@@ -91,6 +91,21 @@
   * Синхронизирован SignalR-контракт `ReceiveNotification` (`Id`, `Title`, `Message`, `Link`, `Url`, `IsRead`, `CreatedAt`) в `IRealtimeNotificationService`, `RealtimeNotificationService`, `AddCommentCommand` и `ToggleLikeCommand`.
   * Расширена политика CORS для Capacitor (`capacitor://localhost`, `http://localhost`, `https://localhost`, `http://localhost:5173`).
 
+* **Аудит безопасности, стабильности и Mobile UX (QA-фиксы BUG-01..BUG-13 — ✅ РЕАЛИЗОВАНО):**
+  * **BUG-01 (P0 IDOR в чатах):** добавлена проверка участия в `ConversationParticipants` в `GetChatMessagesQuery`, передаётся `CurrentUserId` в `ConversationsController.GetMessages` и `ChatController.GetChatMessages` (`ResolveByRideId: true`).
+  * **BUG-02 (P1 Stored/DOM XSS):** создан хелпер `frontend/src/utils/html.ts` (`escapeHtml`, `sanitizeUrl`), экранированы все пользовательские данные в балунах/шаблонах Яндекс.Карт (`MapComponent.vue`, `RideDetailModal.vue`) и в комментариях (`CommentSection.vue`).
+  * **BUG-03 & BUG-10 (P1/P2 HTTP-статусы):** в `GlobalExceptionHandlingMiddleware.cs` добавлен маппинг `AuthenticationException` → `401`, `KeyNotFoundException` → `404`, `InvalidOperationException` → `409`; обновлены `LoginUserCommandHandler`, `RegisterUserCommandHandler` и `UpdateVehicleConfigCommandHandler`.
+  * **BUG-04 (P1 504 на `save-track`):** в `MinioFileService.cs` настроен `AmazonS3Config` для `AWSSDK.S3` v4 + MinIO (`AuthenticationRegion`, `Timeout = 15s`, `RequestChecksumCalculation.WHEN_REQUIRED`, `ResponseChecksumValidation.WHEN_REQUIRED`), кэширование проверки бакета с `SemaphoreSlim` и прямая загрузка `PutObjectAsync` с `DisablePayloadSigning` / `DisableDefaultChecksumValidation`; в `docker-compose.yml` добавлен `depends_on: minio`.
+  * **BUG-05 & BUG-12 (P1/P3 SignalR и Live Privacy):** в `ProhvatHub.cs` добавлена проверка членства в `JoinConversation`, `SendMessage`, `JoinRideTracking` и `SendRideLocation` (с 30с кэшем доступа) + вспомогательный метод `SendRideLocationBasic(rideId, lat, lng)`; эндпоинт `GET /api/rides/{id}/live` закрыт `[Authorize]` и проверкой членства/организатора; `RideDetailModal.vue` запрашивает `/live` только для участников/организатора.
+  * **BUG-06 (P1 скролл `/rides/new` на 390×844):** в `CreateRideView.vue` для `<= 768px` добавлена вертикальная раскладка `.form-row`, `min-width: 0` и адаптивные отступы.
+  * **BUG-07 (P1 скролл `/messages` на 390×844):** в `MessagesView.vue` реализован одноколоночный мобильный master-detail с кнопкой `← Чаты`, убран `backdrop-filter: blur(10px)` и исправлены CSS-переменные.
+  * **BUG-08 (P2 идемпотентность `join-company`):** в `JoinCompanyRequestCommand.cs` повторный вызов без кастомного сообщения не дублирует приветствие и уведомление, если в существующем диалоге уже есть сообщения.
+  * **BUG-09 (P2 верхняя панель `/` на 390×844):** в `MapComponent.vue` ужаты отступы/размеры `.tactical-map-bar` на `<= 768px`, чтобы кнопка `+ Рейд` полностью помещалась в экран.
+  * **BUG-11 (P2 Telegram Webhook):** в `TelegramController.Webhook` возвращается `503`, если бот или `Telegram:WebhookSecret` не заданы, и всегда проверяется заголовок `X-Telegram-Bot-Api-Secret-Token` (`401`).
+  * **BUG-13 (P3 предупреждения сборки):** в `frontend/vite.config.ts` через `build.rolldownOptions.onwarn` подавлено известное предупреждение `INVALID_ANNOTATION` из `@microsoft/signalr`.
+  * **Регрессионные unit-тесты:** добавлен `src/ProhvatApp.Application.Tests/Security/QaRegressionTests.cs` (8 новых тестов: IDOR чата, `AuthenticationException` при логине, дубликат email, чужая/несуществующая техника, идемпотентность `join-company`).
+  * **Секреты в Git:** в `.gitignore` добавлены правила для `.env` / `.env.*` (с исключением `!.env.example`).
+
 * **Система Экстренного Оповещения SOS (✅ РЕАЛИЗОВАНО):**
   * Расширена сущность `SosSignal` (`RideId`, `ProblemCode`, `Source`: `"App"` / `"SMS"`, `ResolvedAt`).
   * Миграция `20261231093000_UpgradeSosAndSpatialGeography`: поля `User.LastKnownLocation` и `SosSignal.Location` переведены с `geometry` на `geography(Point, 4326)` с GiST-индексами (точный расчет радиуса **15 000 метров** в PostGIS).
@@ -204,11 +219,12 @@
 ## 📝 Что в планах на реализацию (Roadmap)
 
 ### Киллер-фичи для Мобильного приложения и Telegram Mini App:
-1. **Подключить боевой токен Telegram-бота** (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBAPP_URL`, `TELEGRAM_WEBHOOK_SECRET`) на сервере и зарегистрировать webhook.
-2. **Фирменная иконка и splash-экран PROHVAT для Android APK**, а также полировка мобильной верстки остальных экранов (`FeedView`, `GarageView`, `ProfileView`, `MessagesView`) и ненавязчивый блок «Поддержать донатом».
-3. **Автовыдача достижений (BackgroundService, ТЗ п. 4.3):**
+1. **Зарегистрировать HTTPS-домен / webhook Telegram-бота `@ProhvatApp`:** токен и секрет webhook уже хранятся в `/home/alex/prohvat.app/.env` на VM 101 (не в Git); после появления HTTPS-домена указать `TELEGRAM_WEBAPP_URL` и вызвать `setWebhook` с `secret_token`.
+2. **Фирменная иконка и splash-экран PROHVAT для Android APK**, полировка мобильной верстки оставшихся экранов (`FeedView`, `GarageView`, `ProfileView`) и ненавязчивый блок «Поддержать донатом».
+3. **Повторный прогон Playwright/QA E2E на VM 101** после всех P0–P3 фиксов.
+4. **Автовыдача достижений (BackgroundService, ТЗ п. 4.3):**
    * Автоначисление ачивок «Железная задница» (трек >150 км), «Утопленник» (по триггерным словам в БЖ), «Царь гаража», «Лидер стаи».
-4. **Сборка релизных мобильных пакетов (`.apk` / `.ipa`):**
+5. **Сборка релизных мобильных пакетов (`.apk` / `.ipa`):**
    * Подписать Android APK (Android Studio / Gradle) и iOS (Xcode на macOS).
    * Проверить `Sos:SmsWebhookSecret` и `Sos:SystemPhoneNumber` на тестовом сервере/проде.
 

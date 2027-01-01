@@ -57,6 +57,16 @@ public class JoinCompanyRequestCommandHandler : IRequestHandler<JoinCompanyReque
         Conversation conversation;
         if (existingConversation != null)
         {
+            if (string.IsNullOrWhiteSpace(request.Message))
+            {
+                var hasMessages = await _context.ChatMessages
+                    .AsNoTracking()
+                    .AnyAsync(m => m.ConversationId == existingConversation.Id, cancellationToken);
+
+                if (hasMessages)
+                    return new JoinCompanyResult(existingConversation.Id, targetName);
+            }
+
             conversation = existingConversation;
             conversation.UpdatedAt = now;
         }

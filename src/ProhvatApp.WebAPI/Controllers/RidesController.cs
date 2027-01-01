@@ -57,10 +57,25 @@ public class RidesController : ControllerBase
         return Ok(ride);
     }
 
+    [Authorize]
     [HttpGet("{id:guid}/live")]
-    [AllowAnonymous]
-    public IActionResult GetLivePositions(Guid id)
+    public async Task<IActionResult> GetLivePositions(Guid id)
     {
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userIdStr, out var userId))
+            return Unauthorized();
+
+        var ride = await _mediator.Send(new GetRideByIdQuery(id, userId));
+        if (ride == null)
+            return NotFound();
+
+        if (ride.OrganizerId != userId)
+        {
+            var isMember = await _mediator.Send(new GetRideMembershipQuery(id, userId));
+            if (!isMember)
+                return Forbid();
+        }
+
         var positions = _liveTracker.GetActivePositions(id);
         return Ok(positions);
     }

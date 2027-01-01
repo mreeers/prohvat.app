@@ -22,8 +22,11 @@ public class UpdateVehicleConfigCommandHandler : IRequestHandler<UpdateVehicleCo
     {
         var vehicle = await _context.Vehicles.FirstOrDefaultAsync(v => v.Id == request.VehicleId, cancellationToken);
         
-        if (vehicle == null || vehicle.UserId != request.UserId)
-            throw new Exception("Vehicle not found or unauthorized");
+        if (vehicle == null)
+            throw new KeyNotFoundException("Техника не найдена.");
+
+        if (vehicle.UserId != request.UserId)
+            throw new UnauthorizedAccessException("Нельзя редактировать чужую технику.");
 
         vehicle.TechnicalConfigJson = request.TechnicalConfigJson;
         await _context.SaveChangesAsync(cancellationToken);

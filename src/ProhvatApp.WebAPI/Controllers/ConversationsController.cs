@@ -1,4 +1,5 @@
 using System;
+using System.Security.Claims;
 using System.Threading.Tasks;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -31,7 +32,11 @@ public class ConversationsController : ControllerBase
     [HttpGet("{id}/messages")]
     public async Task<IActionResult> GetMessages(Guid id)
     {
-        var result = await _mediator.Send(new GetChatMessagesQuery(id));
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userIdStr, out var userId))
+            return Unauthorized();
+
+        var result = await _mediator.Send(new GetChatMessagesQuery(id, userId));
         return Ok(result);
     }
 

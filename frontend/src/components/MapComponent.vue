@@ -9,6 +9,7 @@ import { useLiveRideStore, type LiveRiderPosition } from '../stores/liveRide'
 import { signalRService } from '../services/signalr'
 import { resolveMediaUrl } from '../config/env'
 import { getBestPosition } from '../services/native'
+import { escapeHtml, sanitizeUrl } from '../utils/html'
 import RideDetailModal from './RideDetailModal.vue'
 
 const props = defineProps<{
@@ -317,12 +318,15 @@ const updateMapMarkers = () => {
   // Rides
   rides.value.forEach(ride => {
     const color = complexityColors[ride.complexity] || '#ff5a1f'
+    const safeRideId = escapeHtml(ride.id)
+    const safeTitle = escapeHtml(ride.title)
+    const safeDesc = escapeHtml(ride.description)
     const placemark = new ymaps.Placemark([ride.startLat, ride.startLng], {
-      balloonContentHeader: `<b>${ride.title}</b>`,
+      balloonContentHeader: `<b>${safeTitle}</b>`,
       balloonContentBody: `
-        <p>${ride.description}</p>
-        <p><b>Дата:</b> ${new Date(ride.eventDate).toLocaleString('ru-RU')}</p>
-        <button id="btn-join-${ride.id}" style="margin-top:8px;padding:6px 12px;background:#ff5a1f;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">Подробнее</button>
+        <p>${safeDesc}</p>
+        <p><b>Дата:</b> ${escapeHtml(new Date(ride.eventDate).toLocaleString('ru-RU'))}</p>
+        <button id="btn-join-${safeRideId}" style="margin-top:8px;padding:6px 12px;background:#ff5a1f;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">Подробнее</button>
       `
     }, {
       iconLayout: 'default#imageWithContent',
@@ -345,9 +349,11 @@ const updateMapMarkers = () => {
 
   // Spots
   spots.value.forEach(spot => {
+    const safeSpotTitle = escapeHtml(spot.title)
+    const safeSpotDesc = escapeHtml(spot.description)
     const placemark = new ymaps.Placemark([spot.latitude, spot.longitude], {
-      balloonContentHeader: `<b>📍 Спот: ${spot.title}</b>`,
-      balloonContentBody: `${spot.description}`
+      balloonContentHeader: `<b>📍 Спот: ${safeSpotTitle}</b>`,
+      balloonContentBody: `${safeSpotDesc}`
     }, {
       iconLayout: 'default#imageWithContent',
       iconImageHref: '',
@@ -365,15 +371,18 @@ const updateMapMarkers = () => {
     const isMe = rider.userId === authStore.user?.userId
     const isStreet = rider.vehicleCategoryName === 'Дорожный мотоцикл'
     const ringColor = isLooking ? '#12b76a' : (isStreet ? '#00c8ff' : '#ff5a1f')
+    const fallbackAvatar = 'https://ui-avatars.com/api/?name=' + encodeURIComponent(rider.username || 'rider')
     const avatar = rider.avatarUrl
-      ? resolveMediaUrl(rider.avatarUrl)
-      : 'https://ui-avatars.com/api/?name=' + rider.username
-    const vehicleText = rider.vehicleName ? `<br>🏍️ ${rider.vehicleName}` : ''
+      ? sanitizeUrl(resolveMediaUrl(rider.avatarUrl), fallbackAvatar)
+      : fallbackAvatar
+    const safeUsername = escapeHtml(rider.username)
+    const safeRiderId = escapeHtml(rider.userId)
+    const vehicleText = rider.vehicleName ? `<br>🏍️ ${escapeHtml(rider.vehicleName)}` : ''
     const noteHtml = isLooking && rider.lookingForCompanyNote
-      ? `<div style="margin-top:4px;color:#067647;font-weight:600;">«${rider.lookingForCompanyNote}»</div>`
+      ? `<div style="margin-top:4px;color:#067647;font-weight:600;">«${escapeHtml(rider.lookingForCompanyNote)}»</div>`
       : ''
     const joinBtnHtml = isLooking && !isMe
-      ? `<button id="btn-join-company-${rider.userId}" style="margin-top:8px;padding:7px 12px;background:#12b76a;color:#062115;border:none;border-radius:7px;font-weight:800;cursor:pointer;">🤝 Присоединиться</button>`
+      ? `<button id="btn-join-company-${safeRiderId}" style="margin-top:8px;padding:7px 12px;background:#12b76a;color:#062115;border:none;border-radius:7px;font-weight:800;cursor:pointer;">🤝 Присоединиться</button>`
       : ''
 
     const iconHtml = isLooking
@@ -385,8 +394,8 @@ const updateMapMarkers = () => {
 
     const placemark = new ymaps.Placemark([rider.latitude, rider.longitude], {
       balloonContentHeader: isLooking
-        ? `<b style="color:#067647;">🤝 @${rider.username} — Ищу компанию</b>`
-        : `<b>@${rider.username}</b>`,
+        ? `<b style="color:#067647;">🤝 @${safeUsername} — Ищу компанию</b>`
+        : `<b>@${safeUsername}</b>`,
       balloonContentBody: `<p style="margin:0;">${isLooking ? 'Катается и рад компании!' : 'Сейчас катается!'}${vehicleText}</p>${noteHtml}${joinBtnHtml}`
     }, {
       iconLayout: 'default#imageWithContent',
@@ -426,16 +435,19 @@ const updateMapMarkers = () => {
     const ringColor = isMe ? '#ff5a1f' : '#12b76a'
     const speedNum = Math.round(rider.speedKmh || 0)
     const speedChip = speedNum > 0 ? `${speedNum} км/ч` : 'LIVE'
+    const fallbackAvatar = 'https://ui-avatars.com/api/?name=' + encodeURIComponent(rider.username || 'rider')
     const avatar = rider.avatarUrl
-      ? resolveMediaUrl(rider.avatarUrl)
-      : 'https://ui-avatars.com/api/?name=' + rider.username
-    const timeStr = new Date(rider.updatedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      ? sanitizeUrl(resolveMediaUrl(rider.avatarUrl), fallbackAvatar)
+      : fallbackAvatar
+    const safeUsername = escapeHtml(rider.username)
+    const safeVehicleName = escapeHtml(rider.vehicleName)
+    const timeStr = escapeHtml(new Date(rider.updatedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }))
 
     const placemark = new ymaps.Placemark([rider.latitude, rider.longitude], {
-      balloonContentHeader: `<b>🟢 @${rider.username} (LIVE)</b>`,
+      balloonContentHeader: `<b>🟢 @${safeUsername} (LIVE)</b>`,
       balloonContentBody: `
         <div style="font-size:13px;line-height:1.45;">
-          ${rider.vehicleName ? `<div><b>Техника:</b> ${rider.vehicleName}</div>` : ''}
+          ${rider.vehicleName ? `<div><b>Техника:</b> ${safeVehicleName}</div>` : ''}
           <div><b>Скорость:</b> ${speedNum} км/ч</div>
           <div><b>Обновлено:</b> ${timeStr}</div>
         </div>
@@ -457,19 +469,24 @@ const updateMapMarkers = () => {
 
   // Active SOS Distress Beacons
   appStore.activeSosSignals.forEach((sos: SosSignalItem) => {
-    const sentTime = new Date(sos.createdAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
-    const sourceBadge = sos.source === 'SMS' ? '📡 Офлайн SMS' : '📱 Приложение'
-    const routeUrl = `https://yandex.ru/maps/?rtext=~${sos.latitude},${sos.longitude}&rtt=auto`
+    const sentTime = escapeHtml(new Date(sos.createdAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }))
+    const sourceBadge = escapeHtml(sos.source === 'SMS' ? '📡 Офлайн SMS' : '📱 Приложение')
+    const safeSosUsername = escapeHtml(sos.username)
+    const safeProblemLabel = escapeHtml(sos.problemLabel)
+    const safeSosMessage = escapeHtml(sos.message)
+    const safeLat = Number(sos.latitude)
+    const safeLng = Number(sos.longitude)
+    const routeUrl = `https://yandex.ru/maps/?rtext=~${encodeURIComponent(String(safeLat))},${encodeURIComponent(String(safeLng))}&rtt=auto`
 
-    const placemark = new ymaps.Placemark([sos.latitude, sos.longitude], {
-      balloonContentHeader: `<b style="color:#d92d20;">🚨 SOS: @${sos.username}</b>`,
+    const placemark = new ymaps.Placemark([safeLat, safeLng], {
+      balloonContentHeader: `<b style="color:#d92d20;">🚨 SOS: @${safeSosUsername}</b>`,
       balloonContentBody: `
         <div style="font-size:13px;line-height:1.45;">
-          <div><b>Причина:</b> ${sos.problemLabel}</div>
-          <div><b>Сообщение:</b> ${sos.message}</div>
+          <div><b>Причина:</b> ${safeProblemLabel}</div>
+          <div><b>Сообщение:</b> ${safeSosMessage}</div>
           <div><b>Источник:</b> ${sourceBadge}</div>
           <div><b>Время:</b> ${sentTime}</div>
-          <div><b>Координаты:</b> ${sos.latitude.toFixed(5)}, ${sos.longitude.toFixed(5)}</div>
+          <div><b>Координаты:</b> ${safeLat.toFixed(5)}, ${safeLng.toFixed(5)}</div>
           <a href="${routeUrl}" target="_blank" rel="noopener" style="display:inline-block;margin-top:8px;padding:6px 10px;background:#d92d20;color:#fff;border-radius:6px;text-decoration:none;font-weight:bold;">Построить маршрут →</a>
         </div>
       `
@@ -1803,17 +1820,52 @@ onUnmounted(() => {
   .company-btn-text {
     display: none;
   }
-}
 
-@media (max-width: 768px) {
+  .tactical-map-bar {
+    left: 8px;
+    right: 8px;
+    padding: 5px;
+    gap: 4px;
+    box-sizing: border-box;
+    max-width: calc(100% - 16px);
+  }
+
+  .season-segmented {
+    padding: 2px;
+    gap: 2px;
+    flex-shrink: 1;
+    min-width: 0;
+  }
+
   .seg-btn {
-    padding: 7px 9px;
-    font-size: 0.76rem;
+    padding: 6px 7px;
+    font-size: 0.72rem;
+  }
+
+  .bar-actions {
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .tac-icon-btn {
+    min-width: 32px;
+    width: 32px;
+    height: 32px;
+    font-size: 0.9rem;
+    padding: 0;
+  }
+
+  .tac-company-btn {
+    height: 32px;
+    min-width: 32px;
+    padding: 0 7px;
+    font-size: 0.8rem;
   }
 
   .tac-action-btn {
-    padding: 0 9px;
-    font-size: 0.76rem;
+    height: 32px;
+    padding: 0 7px;
+    font-size: 0.72rem;
   }
 
   .map-bottom-sheet {

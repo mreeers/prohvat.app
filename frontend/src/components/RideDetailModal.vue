@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import api from '../services/api'
 import { useAuthStore } from '../stores/auth'
 import { useLiveRideStore } from '../stores/liveRide'
+import { escapeHtml } from '../utils/html'
 import CommentSection from './CommentSection.vue'
 import { useToast } from 'vue-toastification'
 
@@ -71,11 +72,15 @@ const fetchRideData = async () => {
       reviews.value = []
     }
 
-    // Fetch live convoy count
-    try {
-      const liveRes = await api.get(`/rides/${rideId}/live`)
-      liveCountForRide.value = Array.isArray(liveRes.data) ? liveRes.data.length : 0
-    } catch {
+    // Fetch live convoy count (members & organizer only)
+    if (authStore.isAuthenticated() && (isMember.value || isOrganizer.value)) {
+      try {
+        const liveRes = await api.get(`/rides/${rideId}/live`)
+        liveCountForRide.value = Array.isArray(liveRes.data) ? liveRes.data.length : 0
+      } catch {
+        liveCountForRide.value = 0
+      }
+    } else {
       liveCountForRide.value = 0
     }
 
@@ -126,7 +131,7 @@ const renderMap = () => {
 
   // Draw start marker
   const startMarker = new ymaps.Placemark([startLat, startLng], {
-    balloonContentHeader: `<b>🟢 Старт: ${ride.title}</b>`,
+    balloonContentHeader: `<b>🟢 Старт: ${escapeHtml(ride.title)}</b>`,
     balloonContentBody: `Сбор участников здесь`
   }, {
     preset: 'islands#darkOrangeDotIcon'
