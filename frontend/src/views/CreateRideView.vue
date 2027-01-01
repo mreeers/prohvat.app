@@ -41,14 +41,24 @@ const setDefaultDate = () => {
   eventDate.value = d.toISOString().slice(0, 16)
 }
 
+const normalizeMetadataList = (data: any) => {
+  if (!Array.isArray(data)) return []
+  return data.map((item: any) => ({
+    ...item,
+    id: item.id ?? item.Id,
+    name: item.name ?? item.Name ?? '',
+    regionName: item.regionName ?? item.RegionName ?? ''
+  }))
+}
+
 const fetchMetadata = async () => {
   try {
     const [catRes, cityRes] = await Promise.all([
       api.get('/vehicles/categories'),
       api.get('/location/cities')
     ])
-    categories.value = catRes.data
-    cities.value = cityRes.data
+    categories.value = normalizeMetadataList(catRes.data)
+    cities.value = normalizeMetadataList(cityRes.data)
   } catch (e) {
     toast.error('Ошибка загрузки метаданных')
   }

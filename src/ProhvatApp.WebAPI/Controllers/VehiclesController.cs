@@ -35,12 +35,13 @@ public class VehiclesController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> GetCategories()
     {
-        var cacheKey = "vehicle_categories";
+        var cacheKey = "vehicle_categories_v2";
+        var jsonOptions = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
         var cachedData = await _cache.GetStringAsync(cacheKey);
 
         if (!string.IsNullOrEmpty(cachedData))
         {
-            return Ok(System.Text.Json.JsonSerializer.Deserialize<object[]>(cachedData));
+            return Ok(System.Text.Json.JsonSerializer.Deserialize<object[]>(cachedData, jsonOptions));
         }
 
         var categories = new[] {
@@ -54,7 +55,7 @@ public class VehiclesController : ControllerBase
         var options = new Microsoft.Extensions.Caching.Distributed.DistributedCacheEntryOptions()
             .SetAbsoluteExpiration(TimeSpan.FromHours(1));
 
-        await _cache.SetStringAsync(cacheKey, System.Text.Json.JsonSerializer.Serialize(categories), options);
+        await _cache.SetStringAsync(cacheKey, System.Text.Json.JsonSerializer.Serialize(categories, jsonOptions), options);
 
         return Ok(categories);
     }
