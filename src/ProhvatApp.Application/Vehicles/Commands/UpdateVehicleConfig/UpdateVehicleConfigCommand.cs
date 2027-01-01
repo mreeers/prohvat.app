@@ -12,10 +12,12 @@ public record UpdateVehicleConfigCommand(Guid VehicleId, Guid UserId, string Tec
 public class UpdateVehicleConfigCommandHandler : IRequestHandler<UpdateVehicleConfigCommand>
 {
     private readonly IApplicationDbContext _context;
+    private readonly IAchievementEvaluator? _achievementEvaluator;
 
-    public UpdateVehicleConfigCommandHandler(IApplicationDbContext context)
+    public UpdateVehicleConfigCommandHandler(IApplicationDbContext context, IAchievementEvaluator? achievementEvaluator = null)
     {
         _context = context;
+        _achievementEvaluator = achievementEvaluator;
     }
 
     public async Task Handle(UpdateVehicleConfigCommand request, CancellationToken cancellationToken)
@@ -30,5 +32,11 @@ public class UpdateVehicleConfigCommandHandler : IRequestHandler<UpdateVehicleCo
 
         vehicle.TechnicalConfigJson = request.TechnicalConfigJson;
         await _context.SaveChangesAsync(cancellationToken);
+
+        if (_achievementEvaluator != null)
+        {
+            try { await _achievementEvaluator.EvaluateGarageAsync(request.UserId, cancellationToken); }
+            catch { }
+        }
     }
 }

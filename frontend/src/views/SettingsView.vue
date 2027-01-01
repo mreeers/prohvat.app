@@ -45,6 +45,43 @@ const privacyCoordsLoading = ref(false)
 const privacyMsg = ref('')
 const privacyError = ref('')
 
+// Change password
+const currentPassword = ref('')
+const newPassword = ref('')
+const confirmNewPassword = ref('')
+const passwordSaving = ref(false)
+const passwordMsg = ref('')
+const passwordError = ref('')
+
+const changePassword = async () => {
+  passwordMsg.value = ''
+  passwordError.value = ''
+  if (newPassword.value.length < 6) {
+    passwordError.value = 'Новый пароль должен содержать минимум 6 символов.'
+    return
+  }
+  if (newPassword.value !== confirmNewPassword.value) {
+    passwordError.value = 'Новые пароли не совпадают.'
+    return
+  }
+  passwordSaving.value = true
+  try {
+    await api.put('/auth/change-password', {
+      currentPassword: currentPassword.value,
+      newPassword: newPassword.value
+    })
+    currentPassword.value = ''
+    newPassword.value = ''
+    confirmNewPassword.value = ''
+    passwordMsg.value = 'Пароль обновлён'
+    setTimeout(() => { passwordMsg.value = '' }, 3000)
+  } catch (err: any) {
+    passwordError.value = err.response?.data?.detail || err.response?.data?.Detail || err.response?.data?.error || 'Не удалось сменить пароль'
+  } finally {
+    passwordSaving.value = false
+  }
+}
+
 const loadPrivacyZone = async () => {
   try {
     const res = await api.get('/profile/privacy-zone')
@@ -295,6 +332,46 @@ const saveConnectionSettings = () => {
     </div>
 
     <div class="settings-card glass-panel">
+      <h3>🔑 Сменить пароль</h3>
+      <label class="field-label" for="current-password">Текущий пароль</label>
+      <input
+        id="current-password"
+        v-model="currentPassword"
+        type="password"
+        class="input-glass password-input"
+        autocomplete="current-password"
+        placeholder="Введите текущий пароль"
+      />
+      <label class="field-label" for="new-password" style="margin-top: 10px;">Новый пароль</label>
+      <input
+        id="new-password"
+        v-model="newPassword"
+        type="password"
+        class="input-glass password-input"
+        minlength="6"
+        autocomplete="new-password"
+        placeholder="Минимум 6 символов"
+      />
+      <label class="field-label" for="confirm-new-password" style="margin-top: 10px;">Повторите новый пароль</label>
+      <input
+        id="confirm-new-password"
+        v-model="confirmNewPassword"
+        type="password"
+        class="input-glass password-input"
+        minlength="6"
+        autocomplete="new-password"
+        placeholder="Ещё раз новый пароль"
+      />
+      <div class="actions">
+        <button class="btn-primary" :disabled="passwordSaving || !currentPassword || newPassword.length < 6" @click="changePassword">
+          {{ passwordSaving ? 'Сохраняем...' : 'Сменить пароль' }}
+        </button>
+        <span v-if="passwordMsg" class="ok-text">✓ {{ passwordMsg }}</span>
+        <span v-if="passwordError" class="err-text">⚠️ {{ passwordError }}</span>
+      </div>
+    </div>
+
+    <div class="settings-card glass-panel">
       <h3>✈️ Telegram Mini App и уведомления бота</h3>
       <p class="hint">
         Статус бота:
@@ -435,6 +512,11 @@ const saveConnectionSettings = () => {
   color: #7ee787;
   font-size: 0.78rem;
   word-break: break-all;
+}
+
+.password-input {
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .actions {

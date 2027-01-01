@@ -54,7 +54,7 @@ public class GetFriendsQueryHandler : IRequestHandler<GetFriendsQuery, List<Frie
             result.Add(new FriendDto
             {
                 Id = friendUser.Id,
-                Username = friendUser.Username,
+                Username = friendUser.Username ?? string.Empty,
                 Status = f.Status,
                 IsRequester = isRequester
             });

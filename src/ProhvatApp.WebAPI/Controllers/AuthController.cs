@@ -107,6 +107,40 @@ public class AuthController : ControllerBase
         }
     }
 
+    [HttpPut("change-password")]
+    [Authorize]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordDto request)
+    {
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userIdStr, out var userId))
+            return Unauthorized();
+
+        await _mediator.Send(new ChangePasswordCommand(userId, request.CurrentPassword, request.NewPassword));
+        return Ok(new { Message = "Пароль обновлён." });
+    }
+
+    [HttpPost("forgot-password")]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordDto request)
+    {
+        await _mediator.Send(new ForgotPasswordCommand(request.Email ?? string.Empty));
+        return Ok(new
+        {
+            Message = "Если аккаунт с таким email существует, мы отправили инструкцию по сбросу пароля."
+        });
+    }
+
+    [HttpPost("reset-password")]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordDto request)
+    {
+        await _mediator.Send(new ResetPasswordCommand(request.Token ?? string.Empty, request.NewPassword ?? string.Empty));
+        return Ok(new { Message = "Пароль успешно изменён. Теперь вы можете войти." });
+    }
+
     [HttpPost("telegram/link")]
     [Authorize]
     public async Task<IActionResult> LinkTelegram([FromBody] TelegramInitDataRequest request)

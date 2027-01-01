@@ -31,7 +31,7 @@ public class GetCommentsQueryHandler : IRequestHandler<GetCommentsQuery, List<Co
             {
                 Id = c.Id,
                 UserId = c.UserId,
-                Username = c.User.Username,
+                Username = c.User.Username ?? string.Empty,
                 Text = c.Text,
                 CreatedAt = c.CreatedAt
             })

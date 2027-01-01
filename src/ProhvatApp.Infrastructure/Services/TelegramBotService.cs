@@ -175,7 +175,9 @@ public class TelegramBotService : ITelegramBotService
         var fullText = string.IsNullOrWhiteSpace(title) ? message : $"{title}\n{message}";
         var buttonText = (sosLat.HasValue && sosLng.HasValue)
             ? "🚨 Открыть SOS на карте"
-            : "🗺️ Открыть в PROHVAT";
+            : (!string.IsNullOrWhiteSpace(relativeLink) && relativeLink.Contains("rideId=", StringComparison.OrdinalIgnoreCase)
+                ? "🗺️ Открыть рейд"
+                : "🗺️ Открыть в PROHVAT");
 
         await SendMessageAsync(telegramId.Value, fullText, buttonText, relativeLink, cancellationToken);
 

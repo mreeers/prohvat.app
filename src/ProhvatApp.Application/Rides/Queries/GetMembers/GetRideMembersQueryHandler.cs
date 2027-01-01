@@ -25,7 +25,7 @@ public class GetRideMembersQueryHandler : IRequestHandler<GetRideMembersQuery, L
             .Select(m => new RideMemberDto
             {
                 UserId = m.UserId,
-                Username = m.User.Username
+                Username = m.User.Username ?? string.Empty
             })
             .ToListAsync(cancellationToken);
 

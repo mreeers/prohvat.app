@@ -806,16 +806,16 @@ public class DataSeederService : IHostedService
 
     private class CityJsonDto
     {
-        public CoordsDto Coords { get; set; }
-        public string District { get; set; }
-        public string Name { get; set; }
+        public CoordsDto Coords { get; set; } = new();
+        public string District { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
         public int Population { get; set; }
-        public string Subject { get; set; }
+        public string Subject { get; set; } = string.Empty;
     }
 
     private class CoordsDto
     {
-        public string Lat { get; set; }
-        public string Lon { get; set; }
+        public string Lat { get; set; } = string.Empty;
+        public string Lon { get; set; } = string.Empty;
     }
 }

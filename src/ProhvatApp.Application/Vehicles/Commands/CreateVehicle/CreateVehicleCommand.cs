@@ -18,10 +18,12 @@ public record CreateVehicleCommand(
 public class CreateVehicleCommandHandler : IRequestHandler<CreateVehicleCommand, Guid>
 {
     private readonly IApplicationDbContext _context;
+    private readonly IAchievementEvaluator? _achievementEvaluator;
 
-    public CreateVehicleCommandHandler(IApplicationDbContext context)
+    public CreateVehicleCommandHandler(IApplicationDbContext context, IAchievementEvaluator? achievementEvaluator = null)
     {
         _context = context;
+        _achievementEvaluator = achievementEvaluator;
     }
 
     public async Task<Guid> Handle(CreateVehicleCommand request, CancellationToken cancellationToken)
@@ -43,6 +45,12 @@ public class CreateVehicleCommandHandler : IRequestHandler<CreateVehicleCommand,
 
         _context.Vehicles.Add(vehicle);
         await _context.SaveChangesAsync(cancellationToken);
+
+        if (_achievementEvaluator != null)
+        {
+            try { await _achievementEvaluator.EvaluateGarageAsync(request.UserId, cancellationToken); }
+            catch { }
+        }
 
         return vehicle.Id;
     }

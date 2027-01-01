@@ -48,7 +48,11 @@ const login = async () => {
 
         <div class="input-group">
           <label>Пароль</label>
-          <input type="password" v-model="password" class="input-glass" required placeholder="••••••••" />
+          <input type="password" v-model="password" class="input-glass" required placeholder="••••••••" autocomplete="current-password" />
+        </div>
+
+        <div class="forgot-row">
+          <router-link to="/auth/forgot-password">Забыли пароль?</router-link>
         </div>
 
         <div v-if="errorMsg" class="error">⚠️ {{ errorMsg }}</div>
@@ -140,6 +144,18 @@ h2 {
   margin-top: 6px;
   padding: 14px;
   font-size: 1rem;
+}
+
+.forgot-row {
+  text-align: right;
+  margin-top: -8px;
+  font-size: 0.85rem;
+}
+
+.forgot-row a {
+  color: var(--accent-primary);
+  text-decoration: none;
+  font-weight: 600;
 }
 
 .error {

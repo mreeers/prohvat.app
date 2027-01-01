@@ -14,11 +14,16 @@ public class UploadRideGpxCommandHandler : IRequestHandler<UploadRideGpxCommand,
 {
     private readonly IApplicationDbContext _context;
     private readonly IFileService _fileService;
+    private readonly IAchievementEvaluator? _achievementEvaluator;
 
-    public UploadRideGpxCommandHandler(IApplicationDbContext context, IFileService fileService)
+    public UploadRideGpxCommandHandler(
+        IApplicationDbContext context,
+        IFileService fileService,
+        IAchievementEvaluator? achievementEvaluator = null)
     {
         _context = context;
         _fileService = fileService;
+        _achievementEvaluator = achievementEvaluator;
     }
 
     public async Task<UploadRideGpxResult> Handle(UploadRideGpxCommand request, CancellationToken cancellationToken)
@@ -73,6 +78,12 @@ public class UploadRideGpxCommandHandler : IRequestHandler<UploadRideGpxCommand,
 
         ride.GpxTrackPath = fileUrl;
         await _context.SaveChangesAsync(cancellationToken);
+
+        if (_achievementEvaluator != null)
+        {
+            try { await _achievementEvaluator.EvaluateGpxTrackAsync(request.UserId, resultDistance, cancellationToken); }
+            catch { }
+        }
 
         return new UploadRideGpxResult(fileUrl, resultDistance, resultPoints);
     }

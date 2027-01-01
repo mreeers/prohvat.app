@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Allow: /download
+Allow: /privacy
+Disallow: /api/
+Disallow: /settings
+Disallow: /messages
+
+Sitemap: https://prohvat.app/sitemap.xml

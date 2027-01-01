@@ -20,12 +20,18 @@ public class AddVehicleLogCommandHandler : IRequestHandler<AddVehicleLogCommand,
     private readonly IApplicationDbContext _context;
     private readonly IVehicleLogRepository _vehicleLogRepository;
     private readonly IPublishEndpoint _publishEndpoint;
+    private readonly IAchievementEvaluator? _achievementEvaluator;
 
-    public AddVehicleLogCommandHandler(IApplicationDbContext context, IVehicleLogRepository vehicleLogRepository, IPublishEndpoint publishEndpoint)
+    public AddVehicleLogCommandHandler(
+        IApplicationDbContext context,
+        IVehicleLogRepository vehicleLogRepository,
+        IPublishEndpoint publishEndpoint,
+        IAchievementEvaluator? achievementEvaluator = null)
     {
         _context = context;
         _vehicleLogRepository = vehicleLogRepository;
         _publishEndpoint = publishEndpoint;
+        _achievementEvaluator = achievementEvaluator;
     }
 
     public async Task<Guid> Handle(AddVehicleLogCommand request, CancellationToken cancellationToken)
@@ -75,6 +81,12 @@ public class AddVehicleLogCommandHandler : IRequestHandler<AddVehicleLogCommand,
         
         await _vehicleLogRepository.AddAsync(log, cancellationToken);
         await _context.SaveChangesAsync(cancellationToken);
+
+        if (_achievementEvaluator != null)
+        {
+            try { await _achievementEvaluator.EvaluateVehicleLogAsync(request.UserId, request.Title, request.Content, cancellationToken); }
+            catch { }
+        }
 
         return log.Id;
     }

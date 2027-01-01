@@ -1,6 +1,7 @@
 using FluentValidation;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
+using ProhvatApp.Application.Achievements;
 using ProhvatApp.Application.Common.Behaviors;
 using ProhvatApp.Application.Common.Interfaces;
 using ProhvatApp.Application.Rides.Services;
@@ -14,6 +15,7 @@ public static class DependencyInjection
     {
         services.AddValidatorsFromAssembly(Assembly.GetExecutingAssembly());
         services.AddSingleton<IRideLiveTracker, InMemoryRideLiveTracker>();
+        services.AddScoped<IAchievementEvaluator, AchievementEvaluator>();
 
         services.AddMediatR(cfg =>
         {
