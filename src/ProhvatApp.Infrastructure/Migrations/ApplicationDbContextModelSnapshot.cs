@@ -96,6 +96,17 @@ namespace ProhvatApp.Infrastructure.Migrations
                     b.ToTable("PasswordResetTokens");
                 });
 
+            modelBuilder.Entity("ProhvatApp.Domain.Entities.PasswordResetToken", b =>
+                {
+                    b.HasOne("ProhvatApp.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("ProhvatApp.Domain.Entities.Achievement", b =>
                 {
                     b.Property<Guid>("Id")
