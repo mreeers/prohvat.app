@@ -83,6 +83,14 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
 
             entity.HasIndex(e => e.LastKnownLocation)
                   .HasMethod("gist");
+
+            entity.HasIndex(e => e.LocationUpdatedAt)
+                  .HasDatabaseName("IX_Users_VisibleOnMap_LocationUpdatedAt")
+                  .HasFilter("\"IsVisibleOnMap\" AND \"LastKnownLocation\" IS NOT NULL");
+
+            entity.HasIndex(e => e.LookingForCompanySince)
+                  .HasDatabaseName("IX_Users_LookingForCompany_Since")
+                  .HasFilter("\"IsLookingForCompany\" AND \"LastKnownLocation\" IS NOT NULL");
         });
 
         // ------------------------------
@@ -119,6 +127,10 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             // GiST spatial index for fast geographical searches
             entity.HasIndex(e => e.StartPoint)
                   .HasMethod("gist");
+
+            entity.HasIndex(e => e.EventDate);
+            entity.HasIndex(e => new { e.CityId, e.EventDate });
+            entity.HasIndex(e => new { e.Season, e.EventDate });
 
             entity.HasOne(e => e.City).WithMany().HasForeignKey(e => e.CityId);
 
@@ -182,6 +194,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         modelBuilder.Entity<Comment>(entity =>
         {
             entity.HasIndex(e => new { e.TargetType, e.TargetId });
+            entity.HasIndex(e => e.TargetId);
             
             entity.HasOne(e => e.User)
                   .WithMany()
@@ -196,6 +209,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         {
             // Composite index for fast lookups
             entity.HasIndex(e => new { e.TargetType, e.TargetId });
+            entity.HasIndex(e => e.TargetId);
             
             // Unique constraint: A user can only like a specific target once
             entity.HasIndex(e => new { e.UserId, e.TargetType, e.TargetId }).IsUnique();

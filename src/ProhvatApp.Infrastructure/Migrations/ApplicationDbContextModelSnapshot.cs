@@ -271,6 +271,8 @@ namespace ProhvatApp.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("TargetId");
+
                     b.HasIndex("UserId");
 
                     b.HasIndex("TargetType", "TargetId");
@@ -373,6 +375,8 @@ namespace ProhvatApp.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TargetId");
 
                     b.HasIndex("TargetType", "TargetId");
 
@@ -521,6 +525,12 @@ namespace ProhvatApp.Infrastructure.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("EventDate");
+
+                    b.HasIndex("CityId", "EventDate");
+
+                    b.HasIndex("Season", "EventDate");
 
                     b.HasIndex("CityId");
 
@@ -797,6 +807,14 @@ namespace ProhvatApp.Infrastructure.Migrations
                     b.HasIndex("LastKnownLocation");
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("LastKnownLocation"), "gist");
+
+                    b.HasIndex("LocationUpdatedAt")
+                        .HasDatabaseName("IX_Users_VisibleOnMap_LocationUpdatedAt")
+                        .HasFilter("\"IsVisibleOnMap\" AND \"LastKnownLocation\" IS NOT NULL");
+
+                    b.HasIndex("LookingForCompanySince")
+                        .HasDatabaseName("IX_Users_LookingForCompany_Since")
+                        .HasFilter("\"IsLookingForCompany\" AND \"LastKnownLocation\" IS NOT NULL");
 
                     b.HasIndex("TelegramId")
                         .IsUnique();

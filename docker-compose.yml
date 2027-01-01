@@ -19,7 +19,7 @@ services:
       dockerfile: src/ProhvatApp.WebAPI/Dockerfile
     container_name: prohvat-backend
     environment:
-      - ConnectionStrings__DefaultConnection=Host=db;Port=5432;Database=prohvat_db;Username=prohvat_user;Password=prohvat_password;
+      - ConnectionStrings__DefaultConnection=Host=db;Port=5432;Database=prohvat_db;Username=prohvat_user;Password=prohvat_password;Maximum Pool Size=50;
       - ASPNETCORE_ENVIRONMENT=Development
       - S3Storage__Endpoint=http://minio:9000
       - S3Storage__PublicEndpoint=/s3
