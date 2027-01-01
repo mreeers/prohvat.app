@@ -93,6 +93,8 @@ var defaultOrigins = new[]
     "http://localhost:5173",
     "http://localhost",
     "https://localhost",
+    "https://prohvat.app",
+    "https://www.prohvat.app",
     "capacitor://localhost"
 };
 var configuredOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
