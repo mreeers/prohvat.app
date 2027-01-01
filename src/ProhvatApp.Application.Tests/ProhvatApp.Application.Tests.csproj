@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ProhvatApp.Application\ProhvatApp.Application.csproj" />
+    <ProjectReference Include="..\ProhvatApp.Infrastructure\ProhvatApp.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

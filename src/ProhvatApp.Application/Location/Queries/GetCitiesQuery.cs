@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using ProhvatApp.Application.Common.Helpers;
 using ProhvatApp.Application.Common.Interfaces;
 
 namespace ProhvatApp.Application.Location.Queries;
@@ -22,22 +23,39 @@ public record GetCitiesQuery(string? SearchTerm) : IRequest<List<CityDto>>;
 
 public class GetCitiesQueryHandler : IRequestHandler<GetCitiesQuery, List<CityDto>>
 {
+    private static readonly TimeSpan CacheTtl = TimeSpan.FromHours(6);
     private readonly IApplicationDbContext _context;
+    private readonly ICacheService? _cache;
 
-    public GetCitiesQueryHandler(IApplicationDbContext context)
+    public GetCitiesQueryHandler(IApplicationDbContext context, ICacheService? cache = null)
     {
         _context = context;
+        _cache = cache;
     }
 
     public async Task<List<CityDto>> Handle(GetCitiesQuery request, CancellationToken cancellationToken)
+    {
+        var search = request.SearchTerm?.Trim().ToLowerInvariant() ?? string.Empty;
+        var cacheKey = $"{CacheKeys.CitiesPrefix}{(string.IsNullOrEmpty(search) ? "all" : search)}";
+
+        if (_cache == null)
+            return await LoadAsync(search, cancellationToken);
+
+        return await _cache.GetOrCreateAsync(
+            cacheKey,
+            ct => LoadAsync(search, ct),
+            CacheTtl,
+            cancellationToken);
+    }
+
+    private async Task<List<CityDto>> LoadAsync(string search, CancellationToken cancellationToken)
     {
         var query = _context.Cities
             .Include(c => c.Region)
             .AsQueryable();
 
-        if (!string.IsNullOrWhiteSpace(request.SearchTerm))
+        if (!string.IsNullOrWhiteSpace(search))
         {
-            var search = request.SearchTerm.ToLower();
             query = query.Where(c => c.Name.ToLower().Contains(search));
         }
 

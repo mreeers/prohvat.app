@@ -36,15 +36,18 @@ public class CreateRideCommandHandler : IRequestHandler<CreateRideCommand, Guid>
     private readonly IApplicationDbContext _context;
     private readonly IRealtimeNotificationService? _realtimeNotifications;
     private readonly IAchievementEvaluator? _achievementEvaluator;
+    private readonly ICacheService? _cache;
 
     public CreateRideCommandHandler(
         IApplicationDbContext context,
         IRealtimeNotificationService? realtimeNotifications = null,
-        IAchievementEvaluator? achievementEvaluator = null)
+        IAchievementEvaluator? achievementEvaluator = null,
+        ICacheService? cache = null)
     {
         _context = context;
         _realtimeNotifications = realtimeNotifications;
         _achievementEvaluator = achievementEvaluator;
+        _cache = cache;
     }
 
     public async Task<Guid> Handle(CreateRideCommand request, CancellationToken cancellationToken)
@@ -100,6 +103,8 @@ public class CreateRideCommandHandler : IRequestHandler<CreateRideCommand, Guid>
         });
 
         await _context.SaveChangesAsync(cancellationToken);
+
+        await RideFeedCache.InvalidateAsync(_cache, cancellationToken);
 
         await NotifyNearbyRidersAsync(ride, point, cancellationToken);
         await EvaluateRideAchievementAsync(request.OrganizerId, cancellationToken);

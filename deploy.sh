@@ -19,8 +19,9 @@ fi
 echo "🐳 Building and starting containers..."
 docker compose up -d --build --remove-orphans
 
-echo "🧹 Cleaning up dangling images..."
+echo "🧹 Cleaning up dangling images and old build cache..."
 docker image prune -f
+docker builder prune -f --filter "until=72h"
 
 echo "=========================================="
 echo "✅ Deployment completed successfully!"

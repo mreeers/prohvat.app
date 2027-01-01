@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using ProhvatApp.Application.Common.Helpers;
 using ProhvatApp.Application.Common.Interfaces;
 using ProhvatApp.Domain.Enums;
 
@@ -15,10 +16,12 @@ public record DeleteRideCommand(Guid RideId, Guid UserId) : IRequest<bool>;
 public class DeleteRideCommandHandler : IRequestHandler<DeleteRideCommand, bool>
 {
     private readonly IApplicationDbContext _context;
+    private readonly ICacheService? _cache;
 
-    public DeleteRideCommandHandler(IApplicationDbContext context)
+    public DeleteRideCommandHandler(IApplicationDbContext context, ICacheService? cache = null)
     {
         _context = context;
+        _cache = cache;
     }
 
     public async Task<bool> Handle(DeleteRideCommand request, CancellationToken cancellationToken)
@@ -84,6 +87,7 @@ public class DeleteRideCommandHandler : IRequestHandler<DeleteRideCommand, bool>
 
         _context.Rides.Remove(ride);
         await _context.SaveChangesAsync(cancellationToken);
+        await RideFeedCache.InvalidateAsync(_cache, cancellationToken);
         return true;
     }
 }

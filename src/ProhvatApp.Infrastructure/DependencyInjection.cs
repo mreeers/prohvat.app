@@ -46,6 +46,7 @@ public static class DependencyInjection
         {
             options.Configuration = configuration.GetSection("Redis:ConnectionString").Value;
         });
+        services.AddScoped<ICacheService, RedisCacheService>();
 
         // MassTransit & RabbitMQ
         services.AddMassTransit(x =>

@@ -3,12 +3,13 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using ProhvatApp.Application.Common.Helpers;
 using ProhvatApp.Application.Common.Interfaces;
 using ProhvatApp.Application.Vehicles.Commands.AddVehicleLog;
 using ProhvatApp.Application.Vehicles.Commands.CreateVehicle;
+using ProhvatApp.Application.Vehicles.DTOs;
 using ProhvatApp.Application.Vehicles.Queries.GetMyVehicles;
 using System.Security.Claims;
-using Microsoft.Extensions.Caching.Distributed;
 
 namespace ProhvatApp.WebAPI.Controllers;
 
@@ -19,21 +20,21 @@ public class VehiclesController : ControllerBase
     private readonly IMediator _mediator;
     private readonly IFileService _fileService;
     private readonly ILogger<VehiclesController> _logger;
-    private readonly Microsoft.Extensions.Caching.Distributed.IDistributedCache _cache;
     private readonly IApplicationDbContext _context;
+    private readonly ICacheService _cache;
 
     public VehiclesController(
         IMediator mediator,
         IFileService fileService,
         ILogger<VehiclesController> logger,
-        Microsoft.Extensions.Caching.Distributed.IDistributedCache cache,
-        IApplicationDbContext context)
+        IApplicationDbContext context,
+        ICacheService cache)
     {
         _mediator = mediator;
         _fileService = fileService;
         _logger = logger;
-        _cache = cache;
         _context = context;
+        _cache = cache;
     }
 
     // ── Public endpoints ───────────────────────────────────────────────────────
@@ -43,31 +44,21 @@ public class VehiclesController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> GetCategories()
     {
-        var cacheKey = "vehicle_categories_v3";
-        var jsonOptions = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
-        var cachedData = await _cache.GetStringAsync(cacheKey);
-
-        if (!string.IsNullOrEmpty(cachedData))
-        {
-            return Ok(System.Text.Json.JsonSerializer.Deserialize<object[]>(cachedData, jsonOptions));
-        }
-
-        var categories = await _context.VehicleCategories
-            .AsNoTracking()
-            .OrderBy(c => c.Name)
-            .Select(c => new
-            {
-                Id = c.Id,
-                Name = c.Name,
-                Season = (int)c.Season,
-                Metric = (int)c.Metric
-            })
-            .ToListAsync(HttpContext.RequestAborted);
-
-        var options = new Microsoft.Extensions.Caching.Distributed.DistributedCacheEntryOptions()
-            .SetAbsoluteExpiration(TimeSpan.FromHours(1));
-
-        await _cache.SetStringAsync(cacheKey, System.Text.Json.JsonSerializer.Serialize(categories, jsonOptions), options);
+        var categories = await _cache.GetOrCreateAsync(
+            CacheKeys.VehicleCategories,
+            async ct => await _context.VehicleCategories
+                .AsNoTracking()
+                .OrderBy(c => c.Name)
+                .Select(c => new VehicleCategoryDto
+                {
+                    Id = c.Id,
+                    Name = c.Name,
+                    Season = (int)c.Season,
+                    Metric = (int)c.Metric
+                })
+                .ToListAsync(ct),
+            TimeSpan.FromHours(6),
+            HttpContext.RequestAborted);
 
         return Ok(categories);
     }

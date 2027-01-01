@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using ProhvatApp.Application.Common.Helpers;
 using ProhvatApp.Application.Common.Interfaces;
 using ProhvatApp.Domain.Enums;
 
@@ -21,10 +22,12 @@ public record UpdateRideCommand(
 public class UpdateRideCommandHandler : IRequestHandler<UpdateRideCommand, bool>
 {
     private readonly IApplicationDbContext _context;
+    private readonly ICacheService? _cache;
 
-    public UpdateRideCommandHandler(IApplicationDbContext context)
+    public UpdateRideCommandHandler(IApplicationDbContext context, ICacheService? cache = null)
     {
         _context = context;
+        _cache = cache;
     }
 
     public async Task<bool> Handle(UpdateRideCommand request, CancellationToken cancellationToken)
@@ -51,6 +54,7 @@ public class UpdateRideCommandHandler : IRequestHandler<UpdateRideCommand, bool>
         ride.MaxMembers = request.MaxMembers;
 
         await _context.SaveChangesAsync(cancellationToken);
+        await RideFeedCache.InvalidateAsync(_cache, cancellationToken);
         return true;
     }
 }
