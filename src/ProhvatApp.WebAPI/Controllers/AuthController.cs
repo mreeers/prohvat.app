@@ -1,8 +1,13 @@
+using System;
+using System.Collections.Generic;
+using System.Security.Claims;
 using System.Threading.Tasks;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ProhvatApp.Application.Auth.Commands;
 using ProhvatApp.Application.Auth.DTOs;
+using ProhvatApp.Application.Common.Interfaces;
 
 namespace ProhvatApp.WebAPI.Controllers;
 
@@ -11,10 +16,12 @@ namespace ProhvatApp.WebAPI.Controllers;
 public class AuthController : ControllerBase
 {
     private readonly IMediator _mediator;
+    private readonly ITelegramBotService _telegramBotService;
 
-    public AuthController(IMediator mediator)
+    public AuthController(IMediator mediator, ITelegramBotService telegramBotService)
     {
         _mediator = mediator;
+        _telegramBotService = telegramBotService;
     }
 
     [HttpPost("register")]
@@ -32,4 +39,67 @@ public class AuthController : ControllerBase
         var result = await _mediator.Send(command);
         return Ok(result);
     }
+
+    [HttpGet("telegram/config")]
+    [AllowAnonymous]
+    public IActionResult GetTelegramConfig()
+    {
+        return Ok(new
+        {
+            Enabled = _telegramBotService.IsConfigured,
+            BotUsername = _telegramBotService.BotUsername,
+            WebAppUrl = _telegramBotService.WebAppUrl
+        });
+    }
+
+    [HttpPost("telegram")]
+    [AllowAnonymous]
+    public async Task<ActionResult<AuthResultDto>> TelegramLogin([FromBody] TelegramInitDataRequest request)
+    {
+        try
+        {
+            var result = await _mediator.Send(new TelegramAuthCommand(request.InitData));
+            return Ok(result);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return StatusCode(503, new { Error = ex.Message });
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { Error = ex.Message });
+        }
+    }
+
+    [HttpPost("telegram/link")]
+    [Authorize]
+    public async Task<IActionResult> LinkTelegram([FromBody] TelegramInitDataRequest request)
+    {
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userIdStr, out var userId))
+            return Unauthorized();
+
+        try
+        {
+            var tgUsername = await _mediator.Send(new LinkTelegramCommand(userId, request.InitData));
+            return Ok(new { Linked = true, TelegramUsername = tgUsername });
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { Error = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { Error = ex.Message });
+        }
+    }
+}
+
+public class TelegramInitDataRequest
+{
+    public string InitData { get; set; } = string.Empty;
 }

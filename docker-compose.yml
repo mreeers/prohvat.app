@@ -27,6 +27,10 @@ services:
       - RabbitMQ__Host=rabbitmq
       - MongoDB__ConnectionString=mongodb://mongo:27017
       - MongoDB__DatabaseName=prohvat_logs
+      - Telegram__BotToken=${TELEGRAM_BOT_TOKEN:-}
+      - Telegram__BotUsername=${TELEGRAM_BOT_USERNAME:-}
+      - Telegram__WebAppUrl=${TELEGRAM_WEBAPP_URL:-}
+      - Telegram__WebhookSecret=${TELEGRAM_WEBHOOK_SECRET:-}
     ports:
       - "8081:8080"
     depends_on:

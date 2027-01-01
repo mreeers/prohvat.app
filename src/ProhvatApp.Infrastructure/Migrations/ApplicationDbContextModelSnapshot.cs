@@ -634,6 +634,15 @@ namespace ProhvatApp.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<long?>("TelegramId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("TelegramNotificationsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("TelegramUsername")
+                        .HasColumnType("text");
+
                     b.Property<string>("Username")
                         .HasColumnType("text");
 
@@ -644,6 +653,9 @@ namespace ProhvatApp.Infrastructure.Migrations
                     b.HasIndex("LastKnownLocation");
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("LastKnownLocation"), "gist");
+
+                    b.HasIndex("TelegramId")
+                        .IsUnique();
 
                     b.HasIndex("Username")
                         .IsUnique();

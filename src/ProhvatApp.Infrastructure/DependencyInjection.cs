@@ -27,6 +27,7 @@ public static class DependencyInjection
         services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<ApplicationDbContext>());
         
         services.AddScoped<IFileService, MinioFileService>();
+        services.AddSingleton<ITelegramBotService, TelegramBotService>();
 
         // MongoDB
         services.Configure<MongoDbSettings>(configuration.GetSection("MongoDB"));

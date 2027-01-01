@@ -11,6 +11,7 @@ import {
   getPlatformName
 } from '../config/env'
 import { buildOfflineSosSms } from '../services/native'
+import { isTelegramMiniApp, linkCurrentAccountToTelegram } from '../services/telegram'
 
 const authStore = useAuthStore()
 const isVisibleOnMap = ref(false)
@@ -18,6 +19,14 @@ const visibilitySaved = ref(false)
 const isLookingForCompany = ref(false)
 const companyNote = ref('')
 const companySaved = ref(false)
+const tgEnabled = ref(false)
+const tgBotUsername = ref('')
+const tgLinked = ref(false)
+const tgUsername = ref('')
+const tgNotifications = ref(true)
+const tgStatusMsg = ref('')
+const tgErrorMsg = ref('')
+const inTelegram = isTelegramMiniApp()
 const sosPhone = ref(getSosSmsPhone())
 const serverUrl = ref(getServerOrigin())
 const savedMsg = ref('')
@@ -30,6 +39,14 @@ const previewSms = () => {
 }
 
 onMounted(async () => {
+  try {
+    const cfg = await api.get('/auth/telegram/config')
+    tgEnabled.value = !!cfg.data?.enabled
+    tgBotUsername.value = cfg.data?.botUsername || ''
+  } catch {
+    // ignore
+  }
+
   if (authStore.user?.username) {
     try {
       const res = await api.get(`/profile/${authStore.user.username}`)
@@ -42,11 +59,46 @@ onMounted(async () => {
       if (typeof res.data?.lookingForCompanyNote === 'string') {
         companyNote.value = res.data.lookingForCompanyNote
       }
+      if (typeof res.data?.hasTelegramLinked === 'boolean') {
+        tgLinked.value = res.data.hasTelegramLinked
+      }
+      if (typeof res.data?.telegramUsername === 'string') {
+        tgUsername.value = res.data.telegramUsername
+      }
+      if (typeof res.data?.telegramNotificationsEnabled === 'boolean') {
+        tgNotifications.value = res.data.telegramNotificationsEnabled
+      }
     } catch {
       // ignore
     }
   }
 })
+
+const saveTelegramNotifications = async () => {
+  tgStatusMsg.value = ''
+  tgErrorMsg.value = ''
+  try {
+    await api.put('/telegram/notifications', { enabled: tgNotifications.value })
+    tgStatusMsg.value = 'Настройки уведомлений сохранены'
+    setTimeout(() => { tgStatusMsg.value = '' }, 2500)
+  } catch {
+    tgErrorMsg.value = 'Не удалось сохранить настройки Telegram'
+  }
+}
+
+const linkTelegram = async () => {
+  tgStatusMsg.value = ''
+  tgErrorMsg.value = ''
+  try {
+    const username = await linkCurrentAccountToTelegram()
+    tgLinked.value = true
+    tgUsername.value = username
+    tgNotifications.value = true
+    tgStatusMsg.value = `Telegram привязан (@${username})`
+  } catch (err: any) {
+    tgErrorMsg.value = err.response?.data?.Error || err.message || 'Ошибка привязки Telegram'
+  }
+}
 
 const toggleMapVisibility = async () => {
   visibilitySaved.value = false
@@ -115,6 +167,38 @@ const saveConnectionSettings = () => {
       <div class="actions">
         <button class="btn-primary" @click="saveLookingForCompany">Обновить статус</button>
         <span v-if="companySaved" class="ok-text">✓ Статус обновлён</span>
+      </div>
+    </div>
+
+    <div class="settings-card glass-panel">
+      <h3>✈️ Telegram Mini App и уведомления бота</h3>
+      <p class="hint">
+        Статус бота:
+        <strong>{{ tgEnabled ? (tgBotUsername ? `@${tgBotUsername}` : 'Подключён') : 'Ожидает токен @BotFather' }}</strong>
+      </p>
+      <p class="hint">
+        Привязка профиля:
+        <strong>{{ tgLinked ? `Привязан${tgUsername ? ` (@${tgUsername})` : ''}` : 'Не привязан' }}</strong>
+      </p>
+      <label v-if="tgLinked" class="toggle-row" style="margin-top: 10px;">
+        <span>Уведомления в Telegram (Ищу компанию, SOS, рейды)</span>
+        <input type="checkbox" v-model="tgNotifications" @change="saveTelegramNotifications" />
+      </label>
+      <div class="actions">
+        <button v-if="inTelegram && !tgLinked" class="btn-primary" @click="linkTelegram">
+          Привязать Telegram
+        </button>
+        <a
+          v-if="tgBotUsername"
+          :href="`https://t.me/${tgBotUsername}`"
+          target="_blank"
+          rel="noopener"
+          class="btn-link"
+        >
+          Открыть бота →
+        </a>
+        <span v-if="tgStatusMsg" class="ok-text">✓ {{ tgStatusMsg }}</span>
+        <span v-if="tgErrorMsg" class="err-text">⚠️ {{ tgErrorMsg }}</span>
       </div>
     </div>
 
@@ -206,5 +290,23 @@ const saveConnectionSettings = () => {
   color: #30d158;
   font-size: 0.88rem;
   font-weight: 600;
+}
+
+.err-text {
+  color: #fda29b;
+  font-size: 0.85rem;
+}
+
+.btn-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: rgba(36, 161, 222, 0.2);
+  border: 1px solid #24a1de;
+  color: #54c7ff;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 0.85rem;
 }
 </style>

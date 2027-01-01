@@ -121,6 +121,17 @@
   * Установлены JDK 21 (Temurin) и Android SDK 37 (`cmdline-tools`, `platform-tools`, `platforms/android-37.0`, `build-tools/37.0.0`). Собран `frontend/android/app/build/outputs/apk/debug/app-debug.apk` (15.26 МБ) и проверен запуск в BlueStacks (`Pie64`).
   * Выявлено, что в BlueStacks была включена опция разработчика «Эмуляция доп. экранов» (`overlay_display_devices=1920x720/240`), перекрывающая нижнюю часть экрана при снятии скриншотов и тапах.
 
+* **Telegram Mini App & Bot интеграция (✅ РЕАЛИЗОВАНО — готово к подключению токена @BotFather):**
+  * Поля `TelegramId` (уникальный индекс), `TelegramUsername`, `TelegramNotificationsEnabled` в `User` и миграция `20270101070000_AddTelegramUserFields`.
+  * `TelegramInitDataValidator` (официальная проверка `HMAC-SHA256("WebAppData", botToken)` + проверка срока действия `auth_date`), без сторонних NuGet-пакетов.
+  * CQRS-команды `TelegramAuthCommand` (`POST /api/auth/telegram`) и `LinkTelegramCommand` (`POST /api/auth/telegram/link`), плюс `GET /api/auth/telegram/config`.
+  * `TelegramBotService` (`ITelegramBotService`): отправка сообщений с inline `web_app` кнопками и нативных GPS-меток (`sendLocation`) при SOS. При пустом `Telegram:BotToken` безопасно работает в режиме no-op.
+  * `TelegramController`: `POST /api/telegram/webhook` (команды `/start`, `/company`, `/sos`, `/help` с проверкой `X-Telegram-Bot-Api-Secret-Token`) и `PUT /api/telegram/notifications`.
+  * Подключено в `RealtimeNotificationService` (единый SOS-пуш с GPS-меткой без дублей + пуши для «Ищу компанию», комментариев, лайков и заявок).
+  * Frontend/Mini App: `telegram-web-app.js` с `async` (безопасно для офлайн-APK), `services/telegram.ts` (`initTelegramMiniApp`, `BackButton`, автовход по `initData`, привязка аккаунта), бейдж `TG` в `App.vue`, карточка настроек Telegram в `SettingsView.vue`.
+  * Unit-тесты: `TelegramAuthTests.cs`.
+  * В `docker-compose.yml` добавлены env-переменные `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBAPP_URL`, `TELEGRAM_WEBHOOK_SECRET`.
+
 ### Frontend (Vue 3 + Vite)
 * **Стек:** Vue 3 (Composition API), Pinia (стейт-менеджмент), Vue Router.
 * **Карта:** Интеграция с Яндекс.Картами для отображения интерактивной карты, покатушек, спотов и GPX-треков.
@@ -190,11 +201,8 @@
 ## 📝 Что в планах на реализацию (Roadmap)
 
 ### Киллер-фичи для Мобильного приложения и Telegram Mini App:
-1. **Фирменная иконка и splash-экран PROHVAT для Android APK**, а также полировка мобильной верстки остальных экранов (`FeedView`, `GarageView`, `ProfileView`, `MessagesView`).
-2. **Telegram Mini App & Бот интеграция (СЛЕДУЮЩИЙ ШАГ):**
-   * Авторизация через Telegram Login Widget / WebApp `initData`.
-   * Быстрый доступ к карте покатушек, Live Tracking и SOS прямо из мессенджера.
-   * Уведомления в Telegram-чат о сборах на покатушки, сигналах SOS, новых комментариях и друзьях.
+1. **Подключить боевой токен Telegram-бота** (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBAPP_URL`, `TELEGRAM_WEBHOOK_SECRET`) на сервере и зарегистрировать webhook.
+2. **Фирменная иконка и splash-экран PROHVAT для Android APK**, а также полировка мобильной верстки остальных экранов (`FeedView`, `GarageView`, `ProfileView`, `MessagesView`) и ненавязчивый блок «Поддержать донатом».
 3. **Автовыдача достижений (BackgroundService, ТЗ п. 4.3):**
    * Автоначисление ачивок «Железная задница» (трек >150 км), «Утопленник» (по триггерным словам в БЖ), «Царь гаража», «Лидер стаи».
 4. **Сборка релизных мобильных пакетов (`.apk` / `.ipa`):**

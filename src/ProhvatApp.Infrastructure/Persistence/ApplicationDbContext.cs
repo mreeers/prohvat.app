@@ -47,6 +47,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         modelBuilder.Entity<User>(entity =>
         {
             entity.HasIndex(e => e.Username).IsUnique();
+            entity.HasIndex(e => e.TelegramId).IsUnique();
             entity.HasOne(e => e.City).WithMany().HasForeignKey(e => e.CityId);
 
             entity.Property(e => e.LastKnownLocation)

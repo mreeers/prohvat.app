@@ -22,6 +22,11 @@ public class User
     public bool IsLookingForCompany { get; set; } = false;
     public string? LookingForCompanyNote { get; set; }
     public DateTime? LookingForCompanySince { get; set; }
+
+    // Telegram integration
+    public long? TelegramId { get; set; }
+    public string? TelegramUsername { get; set; }
+    public bool TelegramNotificationsEnabled { get; set; } = true;
     
     // Navigation properties
     public List<Vehicle> Vehicles { get; set; } = new();

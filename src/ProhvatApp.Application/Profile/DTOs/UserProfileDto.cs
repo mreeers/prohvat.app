@@ -27,6 +27,9 @@ public class UserProfileDto
     public bool IsLookingForCompany { get; set; }
     public string? LookingForCompanyNote { get; set; }
     public DateTime? LookingForCompanySince { get; set; }
+    public bool HasTelegramLinked { get; set; }
+    public string? TelegramUsername { get; set; }
+    public bool TelegramNotificationsEnabled { get; set; }
     public Guid? CityId { get; set; }
     public string? CityName { get; set; }
     public double? CityLat { get; set; }

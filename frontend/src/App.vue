@@ -6,6 +6,7 @@ import { useRouter, useRoute } from 'vue-router'
 import api from './services/api'
 import { signalRService } from './services/signalr'
 import { configureNativeShell, notifyUrgentSos } from './services/native'
+import { initTelegramMiniApp, isTelegramMiniApp, tryTelegramAutoLogin } from './services/telegram'
 import SosModal from './components/SosModal.vue'
 
 const authStore = useAuthStore()
@@ -22,6 +23,7 @@ const seasonBadgeLabel = computed(() => appStore.currentSeason === 'enduro' ? 'Ð
 
 const showNotifications = ref(false)
 const showMobileMenu = ref(false)
+const isTgApp = ref(false)
 const notifications = ref<any[]>([])
 const unreadCount = computed(() => notifications.value.filter(n => !n.isRead).length)
 
@@ -131,11 +133,19 @@ const onSosResolved = (id: string) => {
   appStore.removeSosSignal(id)
 }
 
-onMounted(() => {
+onMounted(async () => {
   configureNativeShell()
+  initTelegramMiniApp(router)
+  isTgApp.value = isTelegramMiniApp()
   fetchActiveSos()
 
-  if (authStore.isAuthenticated()) {
+  if (!authStore.isAuthenticated() && isTgApp.value) {
+    const loggedIn = await tryTelegramAutoLogin()
+    if (loggedIn) {
+      fetchNotifications()
+      signalRService.startConnection()
+    }
+  } else if (authStore.isAuthenticated()) {
     fetchNotifications()
     signalRService.startConnection()
   }
@@ -174,6 +184,7 @@ watch(() => authStore.token, (newToken) => {
             <span class="prohvat">PROHVAT</span><span class="dot">.</span>APP
           </div>
           <span class="season-pill">{{ seasonBadgeLabel }}</span>
+          <span v-if="isTgApp" class="tg-pill">TG</span>
         </div>
 
         <div class="header-right">
@@ -417,6 +428,16 @@ watch(() => authStore.token, (newToken) => {
   background: var(--bg-surface-elevated);
   border: 1px solid var(--accent-primary);
   color: var(--accent-primary);
+}
+
+.tg-pill {
+  font-size: 0.62rem;
+  font-weight: 800;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: rgba(36, 161, 222, 0.2);
+  border: 1px solid #24a1de;
+  color: #54c7ff;
 }
 
 .header-right {
