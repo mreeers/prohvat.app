@@ -136,7 +136,7 @@
   * Установлены JDK 21 (Temurin) и Android SDK 37 (`cmdline-tools`, `platform-tools`, `platforms/android-37.0`, `build-tools/37.0.0`). Собран `frontend/android/app/build/outputs/apk/debug/app-debug.apk` (15.26 МБ) и проверен запуск в BlueStacks (`Pie64`).
   * Выявлено, что в BlueStacks была включена опция разработчика «Эмуляция доп. экранов» (`overlay_display_devices=1920x720/240`), перекрывающая нижнюю часть экрана при снятии скриншотов и тапах.
 
-* **Telegram Mini App & Bot интеграция (✅ РЕАЛИЗОВАНО — готово к подключению токена @BotFather):**
+* **Telegram Mini App & Bot интеграция (✅ РЕАЛИЗОВАНО И ПОДКЛЮЧЕНО — @ProhvatApp, https://prohvat.app):**
   * Поля `TelegramId` (уникальный индекс), `TelegramUsername`, `TelegramNotificationsEnabled` в `User` и миграция `20270101070000_AddTelegramUserFields`.
   * `TelegramInitDataValidator` (официальная проверка `HMAC-SHA256("WebAppData", botToken)` + проверка срока действия `auth_date`), без сторонних NuGet-пакетов.
   * CQRS-команды `TelegramAuthCommand` (`POST /api/auth/telegram`) и `LinkTelegramCommand` (`POST /api/auth/telegram/link`), плюс `GET /api/auth/telegram/config`.
@@ -146,6 +146,16 @@
   * Frontend/Mini App: `telegram-web-app.js` с `async` (безопасно для офлайн-APK), `services/telegram.ts` (`initTelegramMiniApp`, `BackButton`, автовход по `initData`, привязка аккаунта), бейдж `TG` в `App.vue`, карточка настроек Telegram в `SettingsView.vue`.
   * Unit-тесты: `TelegramAuthTests.cs`.
   * В `docker-compose.yml` добавлены env-переменные `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBAPP_URL`, `TELEGRAM_WEBHOOK_SECRET`.
+
+* **Production HTTPS, домен prohvat.app и Telegram webhook (✅ РЕАЛИЗОВАНО 01.01.2027):**
+  * Домен `prohvat.app` (A-записи `prohvat.app`, `www.prohvat.app`, `*.prohvat.app` → `5.53.20.25`) направлен на домашний сервер; авторитетные NS Jino и публичные DoH (Google/Cloudflare) отдают `5.53.20.25`, Hairpin NAT работает.
+  * HTTPS реализован через существующий **Nginx Proxy Manager** (VM 103, `192.168.1.180`), который уже обслуживает порты 80/443 и другие сайты; Caddy на VM 101 не разворачивался, чтобы не перехватывать 80/443 у остальных сайтов.
+  * В NPM создан proxy host #32: `prohvat.app`, `www.prohvat.app` → `http://192.168.1.197:8080`, `allow_websocket_upgrade=true`, `http2_support=true`, `ssl_forced=true`.
+  * Let's Encrypt сертификат #9 для `prohvat.app` и `www.prohvat.app` (issuer YE1) выпущен 01.01.2027, действует до 01.04.2027; автообновление выполняется штатным таймером NPM.
+  * `http://prohvat.app` → `301` на `https://prohvat.app`; `https://prohvat.app` и `https://www.prohvat.app` → `200 OK`; WebSocket SignalR проверен через `wss://prohvat.app/hubs/prohvat` (negotiate/join/send/leave).
+  * В `/home/alex/prohvat.app/.env` (`chmod 600`, вне Git) установлено `TELEGRAM_WEBAPP_URL=https://prohvat.app`; backend пересоздан, `GET /api/auth/telegram/config` возвращает `{"enabled":true,"botUsername":"ProhvatApp","webAppUrl":"https://prohvat.app"}`.
+  * Telegram webhook `@ProhvatApp` зарегистрирован на `https://prohvat.app/api/telegram/webhook` с `secret_token` из `.env`; `getWebhookInfo` подтверждает URL и `pending_update_count: 0`; POST webhook без секрета возвращает `401`.
+  * CORS в `Program.cs` дополнен `https://prohvat.app` и `https://www.prohvat.app`; в `frontend/nginx.conf` добавлены `server_name _`, `client_max_body_size 25m`, `X-Forwarded-Proto`/`X-Forwarded-For` для `/api/`, `/hubs/` и `/s3/`. Локальный доступ `http://192.168.1.197:8080` сохранён.
 
 * **Документация репозитория (✅ РЕАЛИЗОВАНО):**
   * Создан корневой `README.md` для GitHub (продуктовые константы, возможности, архитектура/стек, быстрый старт через Docker Compose, локальные тесты, сборка Android APK, подключение Telegram-бота и SMS-шлюза SOS, Roadmap).
@@ -219,7 +229,7 @@
 ## 📝 Что в планах на реализацию (Roadmap)
 
 ### Киллер-фичи для Мобильного приложения и Telegram Mini App:
-1. **Зарегистрировать HTTPS-домен / webhook Telegram-бота `@ProhvatApp`:** токен и секрет webhook уже хранятся в `/home/alex/prohvat.app/.env` на VM 101 (не в Git); после появления HTTPS-домена указать `TELEGRAM_WEBAPP_URL` и вызвать `setWebhook` с `secret_token`.
+1. **✅ HTTPS-домен / webhook Telegram-бота `@ProhvatApp` (выполнено 01.01.2027):** `https://prohvat.app` подключён через Nginx Proxy Manager + Let's Encrypt, `TELEGRAM_WEBAPP_URL` и `setWebhook` настроены.
 2. **Фирменная иконка и splash-экран PROHVAT для Android APK**, полировка мобильной верстки оставшихся экранов (`FeedView`, `GarageView`, `ProfileView`) и ненавязчивый блок «Поддержать донатом».
 3. **Повторный прогон Playwright/QA E2E на VM 101** после всех P0–P3 фиксов.
 4. **Автовыдача достижений (BackgroundService, ТЗ п. 4.3):**
