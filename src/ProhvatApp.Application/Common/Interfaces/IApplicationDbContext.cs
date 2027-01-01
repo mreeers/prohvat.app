@@ -31,6 +31,7 @@ public interface IApplicationDbContext
     DbSet<UserAchievement> UserAchievements { get; }
     DbSet<ContentReport> ContentReports { get; }
     DbSet<PasswordResetToken> PasswordResetTokens { get; }
+    DbSet<ExternalLogin> ExternalLogins { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
 }

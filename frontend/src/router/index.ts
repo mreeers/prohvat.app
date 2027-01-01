@@ -37,6 +37,11 @@ const router = createRouter({
       component: () => import('../views/ResetPasswordView.vue')
     },
     {
+      path: '/auth/oauth-callback',
+      name: 'oauth-callback',
+      component: () => import('../views/OAuthCallbackView.vue')
+    },
+    {
       path: '/privacy',
       name: 'privacy',
       component: () => import('../views/PrivacyView.vue')

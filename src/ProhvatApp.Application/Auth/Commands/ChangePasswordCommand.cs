@@ -27,6 +27,9 @@ public class ChangePasswordCommandHandler : IRequestHandler<ChangePasswordComman
         if (user == null)
             throw new KeyNotFoundException("Пользователь не найден.");
 
+        if (string.IsNullOrWhiteSpace(user.PasswordHash))
+            throw new AuthenticationException("Текущий пароль не задан для этого аккаунта.");
+
         if (string.IsNullOrEmpty(request.CurrentPassword) ||
             !BCrypt.Net.BCrypt.Verify(request.CurrentPassword, user.PasswordHash))
         {

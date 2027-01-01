@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, nextTick } from 'vue'
+import { ref, onMounted, nextTick, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '../services/api'
 import { useAuthStore } from '../stores/auth'
@@ -79,6 +79,165 @@ const changePassword = async () => {
     passwordError.value = err.response?.data?.detail || err.response?.data?.Detail || err.response?.data?.error || 'Не удалось сменить пароль'
   } finally {
     passwordSaving.value = false
+  }
+}
+
+// Linked login methods
+const linkedProviders = ref<any[]>([])
+const linkedHasPassword = ref(true)
+const linkedEmail = ref('')
+const serverAuthProviders = ref<Record<string, boolean>>({})
+const authLinkBusy = ref('')
+const authLinkMsg = ref('')
+const authLinkError = ref('')
+
+const authMethodCatalog = [
+  { id: 'email', label: 'Email и пароль', icon: '📧' },
+  { id: 'telegram', label: 'Telegram', icon: '✈️' },
+  { id: 'vk', label: 'VK ID', icon: '🟦' },
+  { id: 'yandex', label: 'Яндекс ID', icon: '🔴' },
+  { id: 'sber', label: 'Сбер ID', icon: '🟢' },
+  { id: 'max', label: 'MAX', icon: '🟣' },
+]
+
+const linkedProviderMap = computed(() => {
+  const map = new Map<string, any>()
+  for (const item of linkedProviders.value) {
+    const id = String(item?.provider || '').toLowerCase()
+    if (id && !map.has(id)) map.set(id, item)
+  }
+  return map
+})
+
+const hasLinkedMethod = (id: string) => {
+  if (id === 'email') return linkedHasPassword.value
+  return linkedProviderMap.value.has(id)
+}
+
+const isMethodAvailableOnServer = (id: string) => {
+  if (id === 'email') return true
+  if (id === 'telegram') return tgEnabled.value || !!serverAuthProviders.value?.telegram
+  return !!serverAuthProviders.value?.[id]
+}
+
+const linkedMethodSubtitle = (id: string) => {
+  if (id === 'email') {
+    return linkedHasPassword.value
+      ? (linkedEmail.value || 'Пароль установлен')
+      : 'Пароль не задан'
+  }
+  const item = linkedProviderMap.value.get(id)
+  if (!item) return ''
+  const username = item.providerUsername ? `@${String(item.providerUsername).replace(/^@/, '')}` : ''
+  return [username, item.providerEmail || ''].filter(Boolean).join(' · ')
+}
+
+const totalLoginMethods = computed(() => {
+  return (linkedHasPassword.value ? 1 : 0) + linkedProviderMap.value.size
+})
+
+const isLastLoginMethodWithoutPassword = (id: string) => {
+  if (id === 'email' || !hasLinkedMethod(id)) return false
+  return !linkedHasPassword.value && totalLoginMethods.value <= 1
+}
+
+const loadLinkedProviders = async () => {
+  try {
+    const res = await api.get('/auth/linked-providers')
+    linkedHasPassword.value = !!res.data?.hasPassword
+    linkedEmail.value = res.data?.email || ''
+    linkedProviders.value = Array.isArray(res.data?.providers) ? res.data.providers : []
+  } catch {
+    // ignore if unauthorized/offline
+  }
+}
+
+const loadServerAuthProviders = async () => {
+  try {
+    const res = await api.get('/auth/providers')
+    serverAuthProviders.value = res.data || {}
+  } catch {
+    serverAuthProviders.value = {}
+  }
+}
+
+const linkExternalProvider = async (id: string) => {
+  authLinkMsg.value = ''
+  authLinkError.value = ''
+  if (id === 'email' || hasLinkedMethod(id)) return
+
+  if (id === 'telegram') {
+    if (inTelegram) {
+      authLinkBusy.value = 'telegram'
+      try {
+        const username = await linkCurrentAccountToTelegram()
+        tgLinked.value = true
+        tgUsername.value = username
+        tgNotifications.value = true
+        await loadLinkedProviders()
+        authLinkMsg.value = `Telegram привязан${username ? ` (@${username})` : ''}`
+        setTimeout(() => { authLinkMsg.value = '' }, 3000)
+      } catch (err: any) {
+        authLinkError.value = err.response?.data?.Error || err.message || 'Ошибка привязки Telegram'
+      } finally {
+        authLinkBusy.value = ''
+      }
+      return
+    }
+
+    if (tgBotUsername) {
+      window.open(`https://t.me/${tgBotUsername}`, '_blank', 'noopener')
+    } else {
+      authLinkError.value = 'Откройте приложение в Telegram Mini App или настройте бота.'
+    }
+    return
+  }
+
+  authLinkBusy.value = id
+  try {
+    const res = await api.post(`/auth/oauth/${id}/link-start`, {})
+    const authUrl = res.data?.authUrl || res.data?.AuthUrl
+    if (!authUrl) throw new Error('Провайдер не вернул ссылку авторизации')
+    window.location.href = authUrl
+  } catch (err: any) {
+    authLinkError.value =
+      err.response?.data?.Error ||
+      err.response?.data?.error ||
+      err.response?.data?.detail ||
+      err.message ||
+      'Не удалось начать привязку провайдера'
+  } finally {
+    authLinkBusy.value = ''
+  }
+}
+
+const unlinkLinkedProvider = async (id: string) => {
+  authLinkMsg.value = ''
+  authLinkError.value = ''
+  if (id === 'email') return
+  if (isLastLoginMethodWithoutPassword(id)) {
+    authLinkError.value = 'Нельзя отвязать последний способ входа. Сначала установите пароль.'
+    return
+  }
+
+  authLinkBusy.value = id
+  try {
+    await api.delete(`/auth/linked-providers/${id}`)
+    authLinkMsg.value = 'Способ входа отвязан'
+    await Promise.all([loadLinkedProviders(), loadServerAuthProviders()])
+    if (id === 'telegram') {
+      tgLinked.value = false
+      tgUsername.value = ''
+    }
+    setTimeout(() => { authLinkMsg.value = '' }, 3000)
+  } catch (err: any) {
+    authLinkError.value =
+      err.response?.data?.Error ||
+      err.response?.data?.error ||
+      err.response?.data?.detail ||
+      'Не удалось отвязать способ входа'
+  } finally {
+    authLinkBusy.value = ''
   }
 }
 
@@ -162,6 +321,8 @@ onMounted(async () => {
   }
 
   void loadPrivacyZone()
+  void loadLinkedProviders()
+  void loadServerAuthProviders()
 
   try {
     const cfg = await api.get('/auth/telegram/config')
@@ -219,6 +380,7 @@ const linkTelegram = async () => {
     tgUsername.value = username
     tgNotifications.value = true
     tgStatusMsg.value = `Telegram привязан (@${username})`
+    await loadLinkedProviders()
   } catch (err: any) {
     tgErrorMsg.value = err.response?.data?.Error || err.message || 'Ошибка привязки Telegram'
   }
@@ -372,6 +534,71 @@ const saveConnectionSettings = () => {
     </div>
 
     <div class="settings-card glass-panel">
+      <h3>🔗 Способы входа и привязка аккаунтов</h3>
+      <p class="hint">
+        Привяжите несколько сервисов к одному профилю — так проще входить и не потерять гараж, друзей и треки.
+      </p>
+      <div class="linked-providers-list">
+        <div
+          v-for="method in authMethodCatalog"
+          :key="method.id"
+          class="linked-provider-row"
+          :data-provider="method.id"
+        >
+          <div class="linked-provider-info">
+            <span class="linked-provider-icon">{{ method.icon }}</span>
+            <div class="linked-provider-text">
+              <strong>{{ method.label }}</strong>
+              <span v-if="linkedMethodSubtitle(method.id)" class="linked-provider-subtitle">
+                {{ linkedMethodSubtitle(method.id) }}
+              </span>
+            </div>
+          </div>
+
+          <div class="linked-provider-actions">
+            <template v-if="method.id === 'email'">
+              <span class="provider-badge" :class="{ connected: linkedHasPassword }">
+                {{ linkedHasPassword ? 'Привязано' : 'Не задан' }}
+              </span>
+            </template>
+            <template v-else-if="hasLinkedMethod(method.id)">
+              <span class="provider-badge connected">Привязано</span>
+              <button
+                type="button"
+                class="btn-provider-unlink"
+                :disabled="authLinkBusy === method.id || isLastLoginMethodWithoutPassword(method.id)"
+                :title="isLastLoginMethodWithoutPassword(method.id) ? 'Нельзя отвязать последний способ входа' : ''"
+                @click="unlinkLinkedProvider(method.id)"
+              >
+                {{ authLinkBusy === method.id ? '...' : 'Отвязать' }}
+              </button>
+            </template>
+            <template v-else-if="isMethodAvailableOnServer(method.id)">
+              <button
+                type="button"
+                class="btn-provider-link"
+                :disabled="authLinkBusy === method.id"
+                @click="linkExternalProvider(method.id)"
+              >
+                {{ authLinkBusy === method.id ? '...' : 'Привязать' }}
+              </button>
+            </template>
+            <template v-else>
+              <span class="provider-badge muted">Недоступно</span>
+            </template>
+          </div>
+        </div>
+      </div>
+      <p class="hint linked-protect-hint">
+        Если у аккаунта нет пароля, последний способ входа отвязать нельзя — сначала установите пароль.
+      </p>
+      <div v-if="authLinkMsg || authLinkError" class="actions">
+        <span v-if="authLinkMsg" class="ok-text">✓ {{ authLinkMsg }}</span>
+        <span v-if="authLinkError" class="err-text">⚠️ {{ authLinkError }}</span>
+      </div>
+    </div>
+
+    <div class="settings-card glass-panel">
       <h3>✈️ Telegram Mini App и уведомления бота</h3>
       <p class="hint">
         Статус бота:
@@ -519,6 +746,127 @@ const saveConnectionSettings = () => {
   box-sizing: border-box;
 }
 
+.linked-providers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.linked-provider-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.linked-provider-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.linked-provider-icon {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 1rem;
+}
+
+.linked-provider-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.linked-provider-text strong {
+  font-size: 0.92rem;
+}
+
+.linked-provider-subtitle {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.linked-provider-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.provider-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  white-space: nowrap;
+}
+
+.provider-badge.connected {
+  color: #86efac;
+  background: rgba(18, 183, 106, 0.14);
+  border-color: rgba(18, 183, 106, 0.35);
+}
+
+.provider-badge.muted {
+  opacity: 0.65;
+}
+
+.btn-provider-link,
+.btn-provider-unlink {
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.btn-provider-link {
+  background: var(--accent-primary);
+  color: #0b0e13;
+}
+
+.btn-provider-unlink {
+  background: rgba(217, 45, 32, 0.14);
+  border-color: rgba(240, 68, 56, 0.35);
+  color: #fda29b;
+}
+
+.btn-provider-link:disabled,
+.btn-provider-unlink:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.linked-protect-hint {
+  font-size: 0.8rem;
+}
+
 .actions {
   display: flex;
   align-items: center;
@@ -590,6 +938,21 @@ const saveConnectionSettings = () => {
 
   .privacy-select {
     width: 100%;
+    min-width: 0;
+  }
+
+  .linked-provider-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .linked-provider-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .linked-provider-actions .btn-provider-link,
+  .linked-provider-actions .btn-provider-unlink {
     min-width: 0;
   }
 }

@@ -43,4 +43,5 @@ public class User
     public List<RideInvite> SentInvites { get; set; } = new();
     public List<RideInvite> ReceivedInvites { get; set; } = new();
     public List<UserAchievement> Achievements { get; set; } = new();
+    public List<ExternalLogin> ExternalLogins { get; set; } = new();
 }

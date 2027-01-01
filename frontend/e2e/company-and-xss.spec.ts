@@ -53,6 +53,15 @@ test.describe('Looking for company + XSS protection', () => {
       });
 
       expect(await page.evaluate(() => (window as any).__xss)).toBeUndefined();
+
+      // SettingsView on mobile 390×844: linked login methods card is visible without horizontal overflow.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForTimeout(200);
+      await expect(
+        page.locator('h3', { hasText: 'Способы входа и привязка аккаунтов' })
+      ).toBeVisible({ timeout: 10000 });
+      const settingsScrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(settingsScrollWidth, 'SettingsView scrollWidth at 390x844').toBeLessThanOrEqual(390);
     } finally {
       await cleanupLookingForCompany(page, request);
     }

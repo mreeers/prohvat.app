@@ -28,6 +28,11 @@ public class LoginUserCommandHandler : IRequestHandler<LoginUserCommand, AuthRes
             throw new AuthenticationException("Неверный email или пароль.");
         }
 
+        if (string.IsNullOrWhiteSpace(user.PasswordHash))
+        {
+            throw new AuthenticationException("Неверный email или пароль.");
+        }
+
         bool isPasswordValid = BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash);
         if (!isPasswordValid)
         {

@@ -32,6 +32,25 @@ services:
       - Telegram__WebAppUrl=${TELEGRAM_WEBAPP_URL:-}
       - Telegram__WebhookSecret=${TELEGRAM_WEBHOOK_SECRET:-}
       - Telegram__AdminChatId=${TELEGRAM_ADMIN_CHAT_ID:-}
+      - OAuth__Vk__ClientId=${OAUTH_VK_CLIENT_ID:-}
+      - OAuth__Vk__ClientSecret=${OAUTH_VK_CLIENT_SECRET:-}
+      - OAuth__Vk__RedirectUri=${OAUTH_VK_REDIRECT_URI:-}
+      - OAuth__Yandex__ClientId=${OAUTH_YANDEX_CLIENT_ID:-}
+      - OAuth__Yandex__ClientSecret=${OAUTH_YANDEX_CLIENT_SECRET:-}
+      - OAuth__Yandex__RedirectUri=${OAUTH_YANDEX_REDIRECT_URI:-}
+      - OAuth__Sber__ClientId=${OAUTH_SBER_CLIENT_ID:-}
+      - OAuth__Sber__ClientSecret=${OAUTH_SBER_CLIENT_SECRET:-}
+      - OAuth__Sber__RedirectUri=${OAUTH_SBER_REDIRECT_URI:-}
+      - OAuth__Sber__AuthUrl=${OAUTH_SBER_AUTH_URL:-}
+      - OAuth__Sber__TokenUrl=${OAUTH_SBER_TOKEN_URL:-}
+      - OAuth__Sber__UserInfoUrl=${OAUTH_SBER_USERINFO_URL:-}
+      - OAuth__Max__ClientId=${OAUTH_MAX_CLIENT_ID:-}
+      - OAuth__Max__ClientSecret=${OAUTH_MAX_CLIENT_SECRET:-}
+      - OAuth__Max__RedirectUri=${OAUTH_MAX_REDIRECT_URI:-}
+      - OAuth__Max__AuthUrl=${OAUTH_MAX_AUTH_URL:-}
+      - OAuth__Max__TokenUrl=${OAUTH_MAX_TOKEN_URL:-}
+      - OAuth__Max__UserInfoUrl=${OAUTH_MAX_USERINFO_URL:-}
+      - OAuth__Max__BotToken=${OAUTH_MAX_BOT_TOKEN:-}
       - Seeding__SeedDemoData=${SEED_DEMO_DATA:-true}
     ports:
       - "8081:8080"

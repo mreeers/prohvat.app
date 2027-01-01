@@ -5,6 +5,7 @@ using ProhvatApp.Application.Common.Interfaces;
 using ProhvatApp.Infrastructure.Persistence;
 using ProhvatApp.Infrastructure.Auth;
 using ProhvatApp.Infrastructure.Services;
+using ProhvatApp.Infrastructure.Services.OAuth;
 using ProhvatApp.Infrastructure.Persistence.MongoDb;
 using Microsoft.Extensions.Options;
 using MassTransit;
@@ -29,6 +30,11 @@ public static class DependencyInjection
         services.AddScoped<IFileService, MinioFileService>();
         services.AddScoped<IEmailService, SmtpEmailService>();
         services.AddSingleton<ITelegramBotService, TelegramBotService>();
+
+        services.AddSingleton<IExternalAuthProvider, VkIdAuthProvider>();
+        services.AddSingleton<IExternalAuthProvider, YandexAuthProvider>();
+        services.AddSingleton<IExternalAuthProvider, SberIdAuthProvider>();
+        services.AddSingleton<IExternalAuthProvider, MaxAuthProvider>();
 
         // MongoDB
         services.Configure<MongoDbSettings>(configuration.GetSection("MongoDB"));
