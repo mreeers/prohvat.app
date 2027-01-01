@@ -132,6 +132,9 @@
   * Unit-тесты: `TelegramAuthTests.cs`.
   * В `docker-compose.yml` добавлены env-переменные `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBAPP_URL`, `TELEGRAM_WEBHOOK_SECRET`.
 
+* **Документация репозитория (✅ РЕАЛИЗОВАНО):**
+  * Создан корневой `README.md` для GitHub (продуктовые константы, возможности, архитектура/стек, быстрый старт через Docker Compose, локальные тесты, сборка Android APK, подключение Telegram-бота и SMS-шлюза SOS, Roadmap).
+
 ### Frontend (Vue 3 + Vite)
 * **Стек:** Vue 3 (Composition API), Pinia (стейт-менеджмент), Vue Router.
 * **Карта:** Интеграция с Яндекс.Картами для отображения интерактивной карты, покатушек, спотов и GPX-треков.
