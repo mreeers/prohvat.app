@@ -148,6 +148,40 @@ const myCheckInStatus = computed(() => {
   return member?.checkInStatus || 'None'
 })
 
+// Content report
+const showReport = ref(false)
+const reportReason = ref('Спам')
+const reportDetails = ref('')
+const reportSubmitting = ref(false)
+const reportError = ref('')
+const reportReasons = ['Спам', 'Оскорбления или травля', 'Недостоверная информация', 'Опасный контент', 'Другое']
+
+const openReport = () => {
+  reportReason.value = reportReasons[0]
+  reportDetails.value = ''
+  reportError.value = ''
+  showReport.value = !showReport.value
+}
+
+const submitRideReport = async () => {
+  reportSubmitting.value = true
+  reportError.value = ''
+  try {
+    await api.post('/social/reports', {
+      targetType: 'Ride',
+      targetId: currentRideId.value,
+      reason: reportReason.value,
+      details: reportDetails.value.trim() || null
+    })
+    showReport.value = false
+    toast.success('Жалоба отправлена модераторам')
+  } catch (err: any) {
+    reportError.value = err.response?.data?.Error || err.response?.data?.error || 'Не удалось отправить жалобу'
+  } finally {
+    reportSubmitting.value = false
+  }
+}
+
 const currentRideId = computed(() => props.ride?.id || props.ride?.targetId || fullRide.value?.id || '')
 
 const toLocalDateTimeInput = (value: any) => {
@@ -602,6 +636,40 @@ watch(activeTab, async (val) => {
             {{ leavingRide ? 'Покидаем...' : '↩ Покинуть заезд' }}
           </button>
         </template>
+        <button
+          v-if="authStore.isAuthenticated() && !isOrganizer"
+          class="btn-action-report"
+          @click="openReport"
+        >
+          🚩 Пожаловаться
+        </button>
+      </div>
+
+      <!-- Report Panel -->
+      <div v-if="showReport" class="report-panel glass-panel">
+        <label class="edit-field">
+          <span>Причина жалобы</span>
+          <select v-model="reportReason" class="input-select" :disabled="reportSubmitting">
+            <option v-for="reason in reportReasons" :key="reason" :value="reason">{{ reason }}</option>
+          </select>
+        </label>
+        <label class="edit-field">
+          <span>Подробности (необязательно)</span>
+          <textarea
+            v-model="reportDetails"
+            maxlength="500"
+            class="input-textarea"
+            :disabled="reportSubmitting"
+            placeholder="Опишите нарушение правил..."
+          ></textarea>
+        </label>
+        <p v-if="reportError" class="edit-error">⚠️ {{ reportError }}</p>
+        <div class="edit-actions">
+          <button class="btn-cancel-edit" :disabled="reportSubmitting" @click="showReport = false">Отмена</button>
+          <button class="btn-save-edit" :disabled="reportSubmitting" @click="submitRideReport">
+            {{ reportSubmitting ? 'Отправка...' : 'Отправить жалобу' }}
+          </button>
+        </div>
       </div>
 
       <!-- Navigation Tabs -->
@@ -1730,6 +1798,32 @@ watch(activeTab, async (val) => {
 .checkin-btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.btn-action-report {
+  border-radius: 9px;
+  padding: 8px 14px;
+  font-weight: 700;
+  font-size: 0.82rem;
+  cursor: pointer;
+  border: 1px solid rgba(247, 144, 9, 0.45);
+  background: rgba(247, 144, 9, 0.12);
+  color: #fec84b;
+}
+
+.report-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 24px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: #10141c;
+}
+
+@media (max-width: 768px) {
+  .report-panel {
+    padding: 12px 16px;
+  }
 }
 
 .member-checkin-badge {

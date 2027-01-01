@@ -1,6 +1,7 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using ProhvatApp.Application.Interactions.Commands.AddComment;
 using ProhvatApp.Application.Interactions.Commands.DeleteComment;
 using ProhvatApp.Application.Interactions.Commands.ToggleLike;
@@ -26,6 +27,7 @@ public class InteractionsController : ControllerBase
 
     [HttpPost("comments")]
     [Authorize]
+    [EnableRateLimiting("write")]
     public async Task<IActionResult> AddComment([FromBody] AddCommentApiRequest request)
     {
         var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);

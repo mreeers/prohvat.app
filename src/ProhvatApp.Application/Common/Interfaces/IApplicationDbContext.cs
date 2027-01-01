@@ -29,6 +29,7 @@ public interface IApplicationDbContext
     DbSet<RideInvite> RideInvites { get; }
     DbSet<Achievement> Achievements { get; }
     DbSet<UserAchievement> UserAchievements { get; }
+    DbSet<ContentReport> ContentReports { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
 }

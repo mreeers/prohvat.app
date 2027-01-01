@@ -8,6 +8,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.SignalR;
 using ProhvatApp.Application.Common.Interfaces;
 using ProhvatApp.Application.Rides.Commands;
@@ -293,6 +294,7 @@ public class RidesController : ControllerBase
 
     [Authorize]
     [HttpPost]
+    [EnableRateLimiting("write")]
     public async Task<IActionResult> CreateRide([FromBody] CreateRideRequest request)
     {
         var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);

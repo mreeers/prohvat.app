@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -21,11 +22,13 @@ public class DataSeederService : IHostedService
 {
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<DataSeederService> _logger;
+    private readonly IConfiguration _configuration;
 
-    public DataSeederService(IServiceProvider serviceProvider, ILogger<DataSeederService> logger)
+    public DataSeederService(IServiceProvider serviceProvider, ILogger<DataSeederService> logger, IConfiguration configuration)
     {
         _serviceProvider = serviceProvider;
         _logger = logger;
+        _configuration = configuration;
     }
 
     public async Task StartAsync(CancellationToken cancellationToken)
@@ -43,14 +46,24 @@ public class DataSeederService : IHostedService
             _logger.LogWarning($"Migration exception during startup: {ex.Message}");
         }
 
-        // 1. Seed Cities and Regions if needed
+        // 1. Seed Cities and Regions if needed (mandatory reference data)
         await SeedRegionsAndCitiesAsync(context, cancellationToken);
 
-        // 2. Seed Vehicle Categories if needed
+        // 2. Seed Vehicle Categories if needed (mandatory reference data)
         await SeedVehicleCategoriesAsync(context, cancellationToken);
 
-        // 3. Seed Realistic Users, Garages, Posts, Friends and Interactions
-        await SeedUsersAndSocialContentAsync(context, logRepository, cancellationToken);
+        // 3. Seed Achievements definitions if needed (mandatory reference data)
+        await EnsureAchievementsSeededAsync(context, cancellationToken);
+
+        if (_configuration.GetValue<bool?>("Seeding:SeedDemoData") ?? true)
+        {
+            // 4. Seed Realistic Users, Garages, Posts, Friends and Interactions
+            await SeedUsersAndSocialContentAsync(context, logRepository, cancellationToken);
+        }
+        else
+        {
+            _logger.LogInformation("Seeding:SeedDemoData=false: demo riders/rides seeding skipped.");
+        }
     }
 
     private async Task SeedRegionsAndCitiesAsync(ApplicationDbContext context, CancellationToken cancellationToken)
@@ -157,7 +170,6 @@ public class DataSeederService : IHostedService
         if (await context.Users.AnyAsync(u => u.Email == "alex@prohvat.app", cancellationToken))
         {
             await EnsureMongoLogsSeededAsync(logRepo, cancellationToken);
-            await EnsureAchievementsSeededAsync(context, cancellationToken);
             await EnsureRideGpxAndTuningSeededAsync(context, cancellationToken);
             _logger.LogInformation("Demo users already exist. Skipping Postgres demo seeding.");
             return;

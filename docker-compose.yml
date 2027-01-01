@@ -31,6 +31,8 @@ services:
       - Telegram__BotUsername=${TELEGRAM_BOT_USERNAME:-}
       - Telegram__WebAppUrl=${TELEGRAM_WEBAPP_URL:-}
       - Telegram__WebhookSecret=${TELEGRAM_WEBHOOK_SECRET:-}
+      - Telegram__AdminChatId=${TELEGRAM_ADMIN_CHAT_ID:-}
+      - Seeding__SeedDemoData=${SEED_DEMO_DATA:-true}
     ports:
       - "8081:8080"
     depends_on:

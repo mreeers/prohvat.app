@@ -63,6 +63,10 @@ const login = async () => {
       <p class="switch-mode">
         Нет аккаунта? <router-link to="/auth/register">Регистрация</router-link>
       </p>
+
+      <div class="legal-links">
+        <router-link to="/privacy">Политика конфиденциальности</router-link>
+      </div>
     </div>
   </div>
 </template>
@@ -157,5 +161,19 @@ h2 {
   color: var(--accent-primary);
   text-decoration: none;
   font-weight: 700;
+}
+
+.legal-links {
+  margin-top: 14px;
+  font-size: 0.8rem;
+}
+
+.legal-links a {
+  color: var(--text-muted);
+  text-decoration: underline;
+}
+
+.legal-links a:hover {
+  color: var(--accent-primary);
 }
 </style>

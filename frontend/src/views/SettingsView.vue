@@ -345,6 +345,18 @@ const saveConnectionSettings = () => {
       </div>
     </div>
 
+    <div class="settings-card glass-panel">
+      <h3>📲 Приложение и документы</h3>
+      <p class="hint">
+        Офлайн-SMS SOS, карта, Live Tracking и бортжурнал — в мобильном приложении для Android
+        или в Telegram Mini App. Всё 100% бесплатно, без подписок и рекламы.
+      </p>
+      <div class="actions">
+        <router-link to="/download" class="btn-primary doc-link">📲 Скачать приложение</router-link>
+        <router-link to="/privacy" class="btn-link">Политика конфиденциальности</router-link>
+      </div>
+    </div>
+
     <div ref="donateCard" class="settings-card glass-panel donate-card">
       <h3>❤️ Поддержать проект</h3>
       <p class="hint donate-text">
@@ -459,6 +471,14 @@ const saveConnectionSettings = () => {
 
 .donate-card {
   border-color: rgba(255, 90, 31, 0.28);
+}
+
+.doc-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  padding: 10px 16px;
+  border-radius: 8px;
 }
 
 .privacy-select {

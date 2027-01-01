@@ -27,6 +27,16 @@ const router = createRouter({
       component: () => import('../views/RegisterView.vue')
     },
     {
+      path: '/privacy',
+      name: 'privacy',
+      component: () => import('../views/PrivacyView.vue')
+    },
+    {
+      path: '/download',
+      name: 'download',
+      component: () => import('../views/DownloadView.vue')
+    },
+    {
       path: '/rides/new',
       name: 'createRide',
       component: () => import('../views/CreateRideView.vue')

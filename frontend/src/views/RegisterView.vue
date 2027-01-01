@@ -74,6 +74,10 @@ const register = async () => {
       <p class="switch-mode">
         Уже есть аккаунт? <router-link to="/auth/login">Войти</router-link>
       </p>
+
+      <div class="legal-links">
+        <router-link to="/privacy">Политика конфиденциальности</router-link>
+      </div>
     </div>
   </div>
 </template>
@@ -169,6 +173,20 @@ h2 {
   color: var(--accent-primary);
   text-decoration: none;
   font-weight: 700;
+}
+
+.legal-links {
+  margin-top: 14px;
+  font-size: 0.8rem;
+}
+
+.legal-links a {
+  color: var(--text-muted);
+  text-decoration: underline;
+}
+
+.legal-links a:hover {
+  color: var(--accent-primary);
 }
 
 @media (max-width: 480px) {

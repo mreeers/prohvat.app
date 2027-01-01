@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using ProhvatApp.Application.Sos.Commands;
 using ProhvatApp.Application.Sos.DTOs;
@@ -44,6 +45,7 @@ public class SosController : ControllerBase
     }
 
     [HttpPost]
+    [EnableRateLimiting("sos")]
     public async Task<IActionResult> CreateSosSignal([FromBody] CreateSosSignalRequest request, CancellationToken cancellationToken)
     {
         var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);

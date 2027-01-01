@@ -23,6 +23,39 @@ const editIsVisibleOnMap = ref(false)
 const selectedAvatarFile = ref<File | null>(null)
 const saveError = ref('')
 const saveSuccess = ref(false)
+const showReportModal = ref(false)
+const reportReason = ref('Спам')
+const reportDetails = ref('')
+const reportSubmitting = ref(false)
+const reportError = ref('')
+const reportReasons = ['Спам', 'Оскорбления или травля', 'Недостоверная информация', 'Опасный контент', 'Другое']
+
+const openReportModal = () => {
+  reportReason.value = reportReasons[0]
+  reportDetails.value = ''
+  reportError.value = ''
+  showReportModal.value = true
+}
+
+const submitReport = async () => {
+  if (!profile.value?.id) return
+  reportSubmitting.value = true
+  reportError.value = ''
+  try {
+    await api.post('/social/reports', {
+      targetType: 'User',
+      targetId: profile.value.id,
+      reason: reportReason.value,
+      details: reportDetails.value.trim() || null
+    })
+    showReportModal.value = false
+    toast.success('Жалоба отправлена модераторам')
+  } catch (err: any) {
+    reportError.value = err.response?.data?.Error || err.response?.data?.error || 'Не удалось отправить жалобу'
+  } finally {
+    reportSubmitting.value = false
+  }
+}
 
 const cities = ref<any[]>([])
 const searchCityTerm = ref('')
@@ -299,6 +332,7 @@ onMounted(() => {
               <button v-else-if="isPendingFriend" @click="removeFriend" class="btn-secondary" style="color: #ff9800; border-color: #ff9800;">⏳ Заявка отправлена</button>
               <button v-else @click="removeFriend" class="btn-secondary" style="color: #f44336; border-color: #f44336;">❌ Удалить из друзей</button>
               <button @click="inviteToRide" class="btn-secondary">📅 Пригласить</button>
+              <button @click="openReportModal" class="btn-secondary report-btn">🚩 Пожаловаться</button>
               <button @click="blockUser" class="btn-danger-outline" style="margin-left:auto" title="Заблокировать">🚫</button>
             </template>
           </div>
@@ -376,6 +410,36 @@ onMounted(() => {
               <span class="ride-title-small">{{ ride.title }}</span>
               <button @click="sendInvite(ride.id)" class="btn-sm btn-primary">Пригласить</button>
             </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Report Modal -->
+    <div v-if="showReportModal" class="modal-overlay" @click.self="showReportModal = false">
+      <div class="modal-content glass-panel report-modal">
+        <div class="modal-header">
+          <h3>🚩 Пожаловаться на профиль</h3>
+          <button class="close-btn" @click="showReportModal = false">✕</button>
+        </div>
+        <div class="modal-body report-form">
+          <label class="field-label">Причина</label>
+          <select v-model="reportReason" class="input-field">
+            <option v-for="reason in reportReasons" :key="reason" :value="reason">{{ reason }}</option>
+          </select>
+          <label class="field-label">Подробности (необязательно)</label>
+          <textarea
+            v-model="reportDetails"
+            maxlength="500"
+            class="input-field textarea"
+            placeholder="Опишите, что нарушает правила сообщества..."
+          ></textarea>
+          <div v-if="reportError" class="form-error">⚠️ {{ reportError }}</div>
+          <div class="edit-actions">
+            <button class="btn-secondary" :disabled="reportSubmitting" @click="showReportModal = false">Отмена</button>
+            <button class="btn-primary" :disabled="reportSubmitting" @click="submitReport">
+              {{ reportSubmitting ? 'Отправка...' : 'Отправить жалобу' }}
+            </button>
           </div>
         </div>
       </div>
@@ -772,6 +836,21 @@ onMounted(() => {
 }
 
 .not-found { padding-top: 160px; }
+
+.report-btn {
+  border-color: rgba(247, 144, 9, 0.45);
+  color: #fec84b;
+}
+
+.report-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.report-modal .edit-actions {
+  margin-top: 6px;
+}
 
 @media (max-width: 768px) {
   .profile-container {

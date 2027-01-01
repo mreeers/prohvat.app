@@ -5,6 +5,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using ProhvatApp.Application.Common.Interfaces;
 using ProhvatApp.Application.Profile.Commands;
 using ProhvatApp.Application.Profile.Queries;
@@ -216,6 +217,7 @@ public class ProfileController : ControllerBase
     }
 
     [HttpPost("{targetUserId:guid}/join-company")]
+    [EnableRateLimiting("write")]
     public async Task<IActionResult> JoinCompany(Guid targetUserId, [FromBody] JoinCompanyApiRequest? request)
     {
         var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);

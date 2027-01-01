@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using ProhvatApp.Application.Auth.Commands;
 using ProhvatApp.Application.Auth.DTOs;
 using ProhvatApp.Application.Common.Interfaces;
@@ -26,6 +27,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("register")]
+    [EnableRateLimiting("auth")]
     public async Task<ActionResult<AuthResultDto>> Register([FromBody] RegisterDto request)
     {
         var command = new RegisterUserCommand(request.Name, request.Email, request.Password);
@@ -34,6 +36,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("login")]
+    [EnableRateLimiting("auth")]
     public async Task<ActionResult<AuthResultDto>> Login([FromBody] LoginDto request)
     {
         var command = new LoginUserCommand(request.Email, request.Password);
@@ -55,6 +58,7 @@ public class AuthController : ControllerBase
 
     [HttpPost("telegram")]
     [AllowAnonymous]
+    [EnableRateLimiting("auth")]
     public async Task<ActionResult<AuthResultDto>> TelegramLogin([FromBody] TelegramInitDataRequest request)
     {
         try
@@ -74,6 +78,7 @@ public class AuthController : ControllerBase
 
     [HttpPost("telegram/widget")]
     [AllowAnonymous]
+    [EnableRateLimiting("auth")]
     public async Task<ActionResult<AuthResultDto>> TelegramWidgetLogin([FromBody] Dictionary<string, JsonElement>? data)
     {
         if (data == null || data.Count == 0)

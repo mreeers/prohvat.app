@@ -364,6 +364,9 @@ watch(() => authStore.token, (newToken) => {
           <router-link to="/settings" class="sheet-link" @click="showMobileMenu = false">
             ⚙️ Настройки
           </router-link>
+          <router-link to="/download" class="sheet-link" @click="showMobileMenu = false">
+            📲 Скачать приложение
+          </router-link>
           <button type="button" class="sheet-link donate-sheet" @click="handleDonateClick">
             ❤️ Поддержать проект
           </button>

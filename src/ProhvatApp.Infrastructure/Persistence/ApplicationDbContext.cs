@@ -33,6 +33,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<RideInvite> RideInvites => Set<RideInvite>();
     public DbSet<Achievement> Achievements => Set<Achievement>();
     public DbSet<UserAchievement> UserAchievements => Set<UserAchievement>();
+    public DbSet<ContentReport> ContentReports => Set<ContentReport>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -40,6 +41,12 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         
         // Add PostGIS extension for spatial queries
         modelBuilder.HasPostgresExtension("postgis");
+
+        modelBuilder.Entity<ContentReport>(entity =>
+        {
+            entity.HasIndex(e => new { e.TargetType, e.TargetId });
+            entity.HasIndex(e => e.CreatedAt);
+        });
 
         // ------------------------------
         // User Configuration
