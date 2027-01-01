@@ -121,6 +121,37 @@ const openRideItem = (ride: any) => {
   selectedRide.value = ride
 }
 
+let lastOpenedQueryRideId: string | null = null
+const openRideFromQuery = async () => {
+  const raw = route.query.rideId
+  const rideId = typeof raw === 'string' ? raw : (Array.isArray(raw) ? String(raw[0] || '') : '')
+  if (!rideId) {
+    lastOpenedQueryRideId = null
+    return
+  }
+  if (lastOpenedQueryRideId === rideId && selectedRide.value) return
+
+  const existing = rides.value.find((r: any) => String(r.id) === rideId)
+  if (existing) {
+    lastOpenedQueryRideId = rideId
+    openRideItem(existing)
+    return
+  }
+
+  try {
+    const res = await api.get(`/rides/${rideId}`)
+    if (!res.data) return
+    lastOpenedQueryRideId = rideId
+    selectedRide.value = res.data
+    const lat = res.data.startLat
+    const lng = res.data.startLng
+    if (map && lat && lng) map.setCenter([lat, lng], 13, { duration: 250 })
+  } catch {
+    lastOpenedQueryRideId = rideId
+    toast.error('Покатушка не найдена или была удалена')
+  }
+}
+
 const centerOnMyGps = async () => {
   gpsBusy.value = true
   try {
@@ -259,8 +290,54 @@ const fetchEvents = async (bounds: number[][]) => {
     rides.value = ridesRes.data || []
     spots.value = spotsRes.data || []
     updateMapMarkers()
+    await openRideFromQuery()
   } catch (err) {
     console.error('Failed to fetch events', err)
+  }
+}
+
+const closeSelectedRide = () => {
+  selectedRide.value = null
+  if (route.query.rideId) {
+    const q = { ...route.query }
+    delete q.rideId
+    router.replace({ query: q })
+  }
+}
+
+const onRideRemoved = async (rideId: string) => {
+  closeSelectedRide()
+  rides.value = rides.value.filter((r: any) => String(r.id) !== String(rideId))
+  if (map) await fetchEvents(map.getBounds())
+  else updateMapMarkers()
+}
+
+const onRideLeft = async (rideId: string) => {
+  if (map) await fetchEvents(map.getBounds())
+  else updateMapMarkers()
+  toast.info('Вы покинули заезд')
+  void rideId
+}
+
+const removingSpotId = ref<string | null>(null)
+
+const canDeleteSpot = (spot: any) => {
+  return authStore.isAuthenticated() && !!authStore.user?.userId && spot.creatorId === authStore.user.userId
+}
+
+const deleteSpot = async (spot: any) => {
+  if (!canDeleteSpot(spot)) return
+  if (!window.confirm(`Удалить спот «${spot.title}»? Это действие нельзя отменить.`)) return
+  removingSpotId.value = spot.id
+  try {
+    await api.delete(`/spots/${spot.id}`)
+    spots.value = spots.value.filter((s: any) => s.id !== spot.id)
+    updateMapMarkers()
+    toast.success('Спот удалён')
+  } catch (err: any) {
+    toast.error(err.response?.data?.Error || err.response?.data?.error || 'Не удалось удалить спот')
+  } finally {
+    removingSpotId.value = null
   }
 }
 
@@ -678,6 +755,10 @@ watch(() => [route.query.lat, route.query.lng, route.query.zoom], () => {
   panToQueryCoords()
 })
 
+watch(() => route.query.rideId, () => {
+  void openRideFromQuery()
+})
+
 onUnmounted(() => {
   if (activeRidersInterval) clearInterval(activeRidersInterval)
   if (locationInterval) clearInterval(locationInterval)
@@ -962,6 +1043,15 @@ onUnmounted(() => {
                 <span class="item-badge">{{ complexityLabels[spot.complexity] || 'Спот' }}</span>
               </div>
               <div v-if="spot.description" class="item-desc">{{ spot.description }}</div>
+              <div v-if="canDeleteSpot(spot)" class="spot-card-actions">
+                <button
+                  class="mini-btn danger"
+                  :disabled="removingSpotId === spot.id"
+                  @click.stop="deleteSpot(spot)"
+                >
+                  {{ removingSpotId === spot.id ? 'Удаляем...' : '🗑 Удалить спот' }}
+                </button>
+              </div>
             </div>
           </template>
 
@@ -1060,7 +1150,9 @@ onUnmounted(() => {
     <RideDetailModal
       v-if="selectedRide"
       :ride="selectedRide"
-      @close="selectedRide = null"
+      @close="closeSelectedRide"
+      @removed="onRideRemoved"
+      @left="onRideLeft"
     />
   </div>
 </template>
@@ -1481,6 +1573,23 @@ onUnmounted(() => {
 .mini-btn.route {
   background: #d92d20;
   border-color: #d92d20;
+}
+
+.mini-btn.danger {
+  background: rgba(217, 45, 32, 0.18);
+  border-color: rgba(217, 45, 32, 0.6);
+  color: #ffb4ab;
+}
+
+.mini-btn.danger:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.spot-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
 }
 
 .empty-state {

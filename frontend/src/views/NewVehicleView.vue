@@ -11,12 +11,14 @@ const authStore = useAuthStore()
 const brand = ref('')
 const model = ref('')
 const year = ref<number>(new Date().getFullYear())
-const categoryId = ref('') 
+const categoryId = ref('')
 const categories = ref<any[]>([])
 const odometerType = ref<number>(1)
 const maintenanceInterval = ref<number>(1000)
 const selectedFile = ref<File | null>(null)
 const technicalConfigJson = ref('{}')
+const submitting = ref(false)
+const errorMsg = ref('')
 
 const selectedCategoryName = computed(() => {
   const cat = categories.value.find(c => c.id === categoryId.value)
@@ -26,10 +28,11 @@ const selectedCategoryName = computed(() => {
 onMounted(async () => {
   try {
     const res = await api.get('/vehicles/categories')
-    categories.value = res.data
-    if(categories.value.length > 0) categoryId.value = categories.value[0].id
+    categories.value = res.data || []
+    if (categories.value.length > 0) categoryId.value = categories.value[0].id
   } catch (err) {
-    console.error("Failed to load categories", err)
+    console.error('Failed to load categories', err)
+    errorMsg.value = 'Не удалось загрузить категории техники.'
   }
 })
 
@@ -41,12 +44,17 @@ const handleFileChange = (e: Event) => {
 }
 
 const submit = async () => {
+  errorMsg.value = ''
+  if (!brand.value.trim() || !model.value.trim()) {
+    errorMsg.value = 'Укажите марку и модель техники.'
+    return
+  }
+  submitting.value = true
   try {
-    console.log("Submitting new vehicle...")
     const formData = new FormData()
     formData.append('categoryId', categoryId.value)
-    formData.append('brand', brand.value)
-    formData.append('model', model.value)
+    formData.append('brand', brand.value.trim())
+    formData.append('model', model.value.trim())
     formData.append('year', year.value.toString())
     formData.append('odometerType', odometerType.value.toString())
     formData.append('maintenanceInterval', maintenanceInterval.value.toString())
@@ -61,53 +69,68 @@ const submit = async () => {
         'Authorization': `Bearer ${authStore.token}`
       }
     })
-    console.log("Vehicle saved successfully")
     router.push('/garage')
-  } catch (error) {
-    console.error("Failed to create vehicle", error)
+  } catch (error: any) {
+    console.error('Failed to create vehicle', error)
+    errorMsg.value = error.response?.data?.Error || 'Не удалось сохранить технику. Попробуйте ещё раз.'
+  } finally {
+    submitting.value = false
   }
 }
 </script>
 
 <template>
   <div class="new-vehicle-container">
-    <h2>Добавить Технику</h2>
+    <div class="page-head">
+      <button class="back-btn" @click="router.push('/garage')">← Гараж</button>
+      <h2>Добавить технику</h2>
+      <p class="subtitle">Заполните карточку — потом можно будет вести бортжурнал и настраивать тюнинг</p>
+    </div>
+
     <form @submit.prevent="submit" class="glass-panel form-panel">
-      <div class="form-group">
-        <label>Категория</label>
-        <select v-model="categoryId" required class="input-field">
-          <option v-for="cat in categories" :key="cat.id" :value="cat.id">{{ cat.name }}</option>
-        </select>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Категория</label>
+          <select v-model="categoryId" required class="input-field">
+            <option v-for="cat in categories" :key="cat.id" :value="cat.id">{{ cat.name }}</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Год выпуска</label>
+          <input v-model.number="year" type="number" required min="1950" max="2035" class="input-field" />
+        </div>
       </div>
+
       <div class="form-group">
-        <label>Марка (Например: KTM, Yamaha)</label>
-        <input v-model="brand" type="text" required class="input-field" />
+        <label>Марка (например: KTM, Yamaha)</label>
+        <input v-model="brand" type="text" required class="input-field" placeholder="KTM" />
       </div>
+
       <div class="form-group">
-        <label>Модель (Например: 300 EXC)</label>
-        <input v-model="model" type="text" required class="input-field" />
+        <label>Модель (например: 300 EXC)</label>
+        <input v-model="model" type="text" required class="input-field" placeholder="300 EXC" />
       </div>
-      <div class="form-group">
-        <label>Год выпуска</label>
-        <input v-model="year" type="number" required class="input-field" />
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Тип учёта пробега</label>
+          <select v-model="odometerType" required class="input-field">
+            <option :value="1">Километры</option>
+            <option :value="2">Моточасы</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Интервал ТО ({{ odometerType === 1 ? 'км' : 'м/ч' }})</label>
+          <input v-model.number="maintenanceInterval" type="number" required min="1" class="input-field" placeholder="Например: 15 или 1000" />
+        </div>
       </div>
-      <div class="form-group">
-        <label>Тип учета пробега</label>
-        <select v-model="odometerType" required class="input-field">
-          <option :value="1">Километры</option>
-          <option :value="2">Моточасы</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>Интервал обслуживания (ТО) в {{ odometerType === 1 ? 'км' : 'м/ч' }}</label>
-        <input v-model="maintenanceInterval" type="number" required min="1" class="input-field" placeholder="Например: 15 для м/ч или 1000 для км" />
-      </div>
+
       <div class="form-group">
         <label>Фотография техники</label>
         <input type="file" accept="image/*" @change="handleFileChange" class="file-input" />
+        <span v-if="selectedFile" class="file-hint">📎 {{ selectedFile.name }}</span>
       </div>
 
-      <!-- Category-aware tuning configurator -->
       <TuningConfigEditor
         :initialConfigJson="technicalConfigJson"
         :categoryName="selectedCategoryName"
@@ -115,16 +138,140 @@ const submit = async () => {
         @configUpdated="(json: string) => { technicalConfigJson = json }"
       />
 
-      <button type="submit" class="btn-primary">Сохранить</button>
+      <div v-if="errorMsg" class="form-error">⚠️ {{ errorMsg }}</div>
+
+      <button type="submit" class="btn-primary save-btn" :disabled="submitting">
+        {{ submitting ? 'Сохраняем...' : 'Сохранить технику' }}
+      </button>
     </form>
   </div>
 </template>
 
 <style scoped>
-.new-vehicle-container { padding: 80px 20px 20px; max-width: 600px; margin: 0 auto; color: var(--text-light); }
-.form-panel { padding: 30px; border-radius: 16px; margin-top: 20px; }
-.form-group { margin-bottom: 20px; display: flex; flex-direction: column; gap: 8px; }
-.input-field { padding: 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.5); color: white; outline: none; }
-.input-field:focus { border-color: var(--primary-color); }
-.file-input { color: white; }
+.new-vehicle-container {
+  padding: 16px 12px 84px;
+  max-width: 640px;
+  margin: 0 auto;
+  color: var(--text-primary);
+}
+
+.page-head {
+  margin-bottom: 14px;
+}
+
+.back-btn {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  cursor: pointer;
+  padding: 0 0 10px;
+  font-family: var(--font-body);
+}
+
+.back-btn:hover {
+  color: var(--accent-primary);
+}
+
+.page-head h2 {
+  margin: 0 0 4px;
+  font-size: 1.4rem;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.form-panel {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: var(--bg-card, #141820);
+}
+
+.form-row {
+  display: flex;
+  gap: 12px;
+}
+
+.form-row .form-group {
+  flex: 1;
+  min-width: 0;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-group label {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.input-field {
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--bg-surface-elevated, #1c222e);
+  color: #fff;
+  font-family: var(--font-body);
+  font-size: 0.92rem;
+  outline: none;
+}
+
+.input-field:focus {
+  border-color: var(--accent-primary);
+}
+
+.file-input {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  max-width: 100%;
+}
+
+.file-hint {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.form-error {
+  color: #fda29b;
+  background: rgba(217, 45, 32, 0.15);
+  border: 1px solid rgba(240, 68, 56, 0.35);
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+}
+
+.save-btn {
+  width: 100%;
+  padding: 13px;
+  font-size: 0.95rem;
+}
+
+.save-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@media (max-width: 520px) {
+  .new-vehicle-container {
+    padding: 10px 10px 84px;
+  }
+  .form-row {
+    flex-direction: column;
+    gap: 14px;
+  }
+  .form-panel {
+    padding: 14px;
+  }
+}
 </style>

@@ -46,6 +46,28 @@ public class SpotsController : ControllerBase
         var spotId = await _mediator.Send(command);
         return Ok(new { Id = spotId });
     }
+
+    [Authorize]
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id)
+    {
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userIdStr, out var userId)) return Unauthorized();
+
+        try
+        {
+            await _mediator.Send(new DeleteSpotCommand(id, userId));
+            return Ok(new { Deleted = true, Id = id });
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound();
+        }
+    }
 }
 
 public class CreateSpotRequest

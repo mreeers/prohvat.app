@@ -7,6 +7,7 @@ import api from './services/api'
 import { signalRService } from './services/signalr'
 import { configureNativeShell, notifyUrgentSos } from './services/native'
 import { initTelegramMiniApp, isTelegramMiniApp, tryTelegramAutoLogin } from './services/telegram'
+import { DONATE_URL } from './config/env'
 import SosModal from './components/SosModal.vue'
 
 const authStore = useAuthStore()
@@ -46,6 +47,15 @@ const handleLogout = () => {
   authStore.logout()
   showMobileMenu.value = false
   router.push('/auth/login')
+}
+
+const handleDonateClick = () => {
+  showMobileMenu.value = false
+  if (DONATE_URL) {
+    window.open(DONATE_URL, '_blank', 'noopener,noreferrer')
+  } else {
+    router.push({ path: '/settings', query: { donate: '1' } })
+  }
 }
 
 const fetchNotifications = async () => {
@@ -354,6 +364,9 @@ watch(() => authStore.token, (newToken) => {
           <router-link to="/settings" class="sheet-link" @click="showMobileMenu = false">
             ⚙️ Настройки
           </router-link>
+          <button type="button" class="sheet-link donate-sheet" @click="handleDonateClick">
+            ❤️ Поддержать проект
+          </button>
           <button class="sheet-link logout-sheet" @click="handleLogout">
             🚪 Выйти
           </button>
@@ -858,9 +871,14 @@ watch(() => authStore.token, (newToken) => {
     cursor: pointer;
   }
 
-  .logout-sheet {
-    color: #fda29b;
-  }
+.logout-sheet {
+  color: #ff6b6b;
+}
+
+.donate-sheet {
+  color: var(--accent-primary);
+  font-weight: 700;
+}
 
   .notifications-dropdown {
     right: -36px;

@@ -1,19 +1,22 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
 import api from '../services/api'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import LikeButton from '../components/LikeButton.vue'
 import CommentSection from '../components/CommentSection.vue'
 import TuningConfigEditor from '../components/TuningConfigEditor.vue'
 
 const route = useRoute()
+const router = useRouter()
 const authStore = useAuthStore()
 const vehicleId = route.params.id as string
 
 const vehicle = ref<any>(null)
 const loading = ref(true)
 const loadError = ref('')
+const deleting = ref(false)
+const deleteError = ref('')
 
 // Add log form
 const showLogForm = ref(false)
@@ -79,6 +82,20 @@ const submitLog = async () => {
 const formatDate = (dateStr: string) =>
   new Date(dateStr).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
 
+const deleteVehicle = async () => {
+  if (!vehicle.value) return
+  if (!window.confirm(`Удалить технику «${vehicle.value.brand} ${vehicle.value.model}»? Записи в бортжурнале и настройки удалятся вместе с ней. Это действие нельзя отменить.`)) return
+  deleting.value = true
+  deleteError.value = ''
+  try {
+    await api.delete(`/vehicles/${vehicle.value.id}`)
+    router.push('/garage')
+  } catch (err: any) {
+    deleteError.value = err.response?.data?.Error || err.response?.data?.error || 'Не удалось удалить технику.'
+    deleting.value = false
+  }
+}
+
 onMounted(fetchVehicle)
 </script>
 
@@ -120,7 +137,11 @@ onMounted(fetchVehicle)
             <button class="btn-primary" @click="showLogForm = !showLogForm">
               {{ showLogForm ? '✕ Отмена' : '📝 Добавить запись в журнал' }}
             </button>
+            <button class="btn-danger-outline" :disabled="deleting" @click="deleteVehicle">
+              {{ deleting ? 'Удаление...' : '🗑 Удалить технику' }}
+            </button>
           </div>
+          <p v-if="deleteError" class="form-error">⚠️ {{ deleteError }}</p>
           <div v-else-if="!authStore.isAuthenticated()" class="guest-hint">
             <router-link to="/auth/login">Войдите</router-link>, чтобы взаимодействовать
           </div>
@@ -339,4 +360,38 @@ onMounted(fetchVehicle)
   cursor: pointer; font-weight: 600; transition: all 0.2s;
 }
 .btn-secondary:hover { background: rgba(255,255,255,0.08); }
+.btn-danger-outline {
+  background: rgba(217,45,32,0.12); border: 1px solid rgba(217,45,32,0.5);
+  color: #ff9f95; padding: 10px 18px; border-radius: 8px; cursor: pointer;
+  font-weight: 600; transition: all 0.2s; font-size: 0.9rem;
+}
+.btn-danger-outline:hover:not(:disabled) { background: rgba(217,45,32,0.22); }
+.btn-danger-outline:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.owner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media (max-width: 768px) {
+  .detail-container { padding: 92px 14px 32px; }
+  .vehicle-header {
+    flex-direction: column;
+    gap: 18px;
+    padding: 20px;
+  }
+  .vehicle-img, .vehicle-img-placeholder {
+    width: 100%;
+    height: 180px;
+  }
+  .vehicle-title { font-size: 1.5rem; }
+  .log-form, .log-card { padding: 18px; }
+  .log-header { flex-direction: column; }
+  .log-meta { align-items: flex-start; }
+  .log-images { gap: 8px; }
+  .log-img { width: 100px; height: 75px; }
+  .owner-actions, .form-actions { width: 100%; }
+  .btn-primary, .btn-secondary, .btn-danger-outline { width: 100%; }
+}
 </style>

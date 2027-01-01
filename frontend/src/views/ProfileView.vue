@@ -442,7 +442,8 @@ onMounted(() => {
     <div v-if="activeTab === 'friends'" class="tab-content">
       <div v-if="friends.length === 0" class="empty-state">
         <div class="empty-icon">👥</div>
-        <p>Список друзей пока пуст.</p>
+        <p>{{ isOwner ? 'Список друзей пока пуст. Найдите райдеров рядом и добавьте их в друзья.' : 'Список друзей пока пуст.' }}</p>
+        <router-link v-if="isOwner" to="/friends" class="btn-primary">Найти друзей</router-link>
       </div>
       <div v-else class="friends-list">
         <div v-for="f in friends" :key="f.id" class="friend-item glass-panel">
@@ -770,6 +771,108 @@ onMounted(() => {
 }
 
 .not-found { padding-top: 160px; }
+
+@media (max-width: 768px) {
+  .profile-container {
+    padding: 92px 12px 32px;
+    overflow-x: hidden;
+  }
+
+  .profile-header {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 18px;
+    padding: 20px 16px;
+  }
+
+  .avatar-wrapper,
+  .avatar,
+  .avatar-placeholder {
+    width: 96px;
+    height: 96px;
+  }
+
+  .name-row {
+    justify-content: center;
+  }
+
+  .display-name {
+    font-size: 1.4rem;
+  }
+
+  .stats-row {
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .stat-pill {
+    padding: 8px 14px;
+  }
+
+  .profile-actions {
+    width: 100%;
+    margin-top: 12px;
+  }
+
+  .profile-actions > button,
+  .profile-actions > .btn-primary,
+  .profile-actions > .btn-secondary {
+    width: 100%;
+    margin-left: 0 !important;
+  }
+
+  .tabs {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 2px;
+  }
+
+  .tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tab {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 9px 12px;
+    font-size: 0.8rem;
+  }
+
+  .empty-state {
+    padding: 36px 12px;
+  }
+
+  .garage-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .ride-card,
+  .vehicle-card {
+    padding: 16px;
+  }
+
+  .ride-meta {
+    gap: 10px;
+  }
+
+  .achievements-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .form-actions,
+  .edit-actions {
+    flex-wrap: wrap;
+  }
+
+  .edit-actions > button,
+  .form-actions > button {
+    flex: 1;
+  }
+}
 
 /* Primary/Secondary buttons (same as global) */
 .btn-primary {

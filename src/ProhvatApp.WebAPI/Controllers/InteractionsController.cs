@@ -40,9 +40,19 @@ public class InteractionsController : ControllerBase
     {
         var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
         var command = new DeleteCommentCommand(id, userId);
-        var result = await _mediator.Send(command);
-        if (!result) return NotFound();
-        return NoContent();
+        try
+        {
+            await _mediator.Send(command);
+            return NoContent();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound();
+        }
     }
 
     [HttpGet("comments/{targetType}/{targetId}")]

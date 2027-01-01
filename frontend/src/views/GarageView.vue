@@ -3,6 +3,7 @@ import { ref, onMounted } from 'vue'
 import api from '../services/api'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { resolveMediaUrl } from '../config/env'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -16,7 +17,7 @@ const fetchVehicles = async () => {
         'Authorization': `Bearer ${authStore.token}`
       }
     })
-    vehicles.value = response.data
+    vehicles.value = response.data || []
   } catch (error) {
     console.error(error)
   } finally {
@@ -42,11 +43,25 @@ onMounted(() => {
 <template>
   <div class="garage-container">
     <div class="garage-header">
-      <h2>🏍️ Мой Гараж</h2>
-      <button class="btn-add-vehicle" @click="router.push('/garage/new')">+ Добавить боевую технику</button>
+      <div>
+        <h2>🏍️ Мой гараж</h2>
+        <p class="garage-subtitle">Бортжурналы, тюнинг и история обслуживания техники</p>
+      </div>
+      <button class="btn-add-vehicle" @click="router.push('/garage/new')">+ Добавить технику</button>
     </div>
 
     <div v-if="loading" class="loading-state">Загрузка гаража...</div>
+
+    <div v-else-if="vehicles.length === 0" class="empty-garage glass-panel">
+      <div class="empty-icon">🏍️</div>
+      <h3>В гараже пока нет техники</h3>
+      <p>Добавьте свой мотоцикл, снегоход или квадроцикл — и ведите бортжурнал с историей пробега и ТО.</p>
+      <div class="empty-actions">
+        <button class="btn-primary" @click="router.push('/garage/new')">+ Добавить технику</button>
+        <router-link to="/" class="btn-secondary">🗺️ Открыть карту и найти компанию</router-link>
+      </div>
+    </div>
+
     <div v-else class="vehicle-grid">
       <div
         v-for="vehicle in vehicles"
@@ -57,7 +72,7 @@ onMounted(() => {
         <div class="card-img-wrap">
           <img
             v-if="vehicle.imageUrl"
-            :src="vehicle.imageUrl.startsWith('http') ? vehicle.imageUrl : '/s3' + vehicle.imageUrl"
+            :src="resolveMediaUrl(vehicle.imageUrl)"
             :alt="`${vehicle.brand} ${vehicle.model}`"
             class="card-img"
           />
@@ -75,7 +90,6 @@ onMounted(() => {
             </span>
           </div>
 
-          <!-- Tuning highlights -->
           <div v-if="getTopSpecs(vehicle.technicalConfigJson).length > 0" class="tuning-chips">
             <span
               v-for="(spec, i) in getTopSpecs(vehicle.technicalConfigJson)"
@@ -87,7 +101,7 @@ onMounted(() => {
           </div>
         </div>
       </div>
-      
+
       <div class="vehicle-card add-card glass-panel" @click="router.push('/garage/new')">
         <div class="plus-icon">+</div>
         <p>Добавить технику</p>
@@ -98,64 +112,73 @@ onMounted(() => {
 
 <style scoped>
 .garage-container {
-  padding: 80px 20px 40px;
-  max-width: 1200px;
+  padding: 16px 12px 80px;
+  max-width: 1100px;
   margin: 0 auto;
-  color: var(--text-light);
+  color: var(--text-primary);
 }
 
 .garage-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 24px;
+  gap: 12px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
 }
 
 .garage-header h2 {
-  font-size: 1.8rem;
+  font-size: 1.4rem;
   margin: 0;
   color: #fff;
 }
 
+.garage-subtitle {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
 .btn-add-vehicle {
-  padding: 10px 20px;
-  background: linear-gradient(135deg, #ff6b00 0%, #ff8c42 100%);
+  padding: 10px 16px;
+  background: var(--accent-primary);
   border: none;
   border-radius: 10px;
   color: #fff;
-  font-weight: 600;
+  font-weight: 700;
+  font-size: 0.86rem;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(255, 107, 0, 0.35);
+  white-space: nowrap;
 }
 
 .vehicle-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 22px;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
 }
 
 .vehicle-card {
-  border-radius: 16px;
+  border-radius: 14px;
   overflow: hidden;
   cursor: pointer;
-  transition: all 0.25s ease;
-  background: rgba(26, 26, 36, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: transform 0.2s ease, border-color 0.2s ease;
+  background: var(--bg-card, #141820);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .vehicle-card:hover {
-  transform: translateY(-6px);
-  border-color: rgba(255, 107, 0, 0.4);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.4);
+  transform: translateY(-3px);
+  border-color: rgba(255, 90, 31, 0.45);
 }
 
 .card-img-wrap {
   position: relative;
   width: 100%;
-  height: 170px;
-  background: #111;
+  height: 160px;
+  background: #11151d;
   overflow: hidden;
 }
 
@@ -177,84 +200,160 @@ onMounted(() => {
 
 .card-category-badge {
   position: absolute;
-  top: 12px;
-  left: 12px;
-  background: rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(8px);
+  top: 10px;
+  left: 10px;
+  background: rgba(11, 14, 19, 0.88);
   padding: 4px 10px;
-  border-radius: 20px;
-  font-size: 0.75rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
   color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .card-body {
-  padding: 16px;
+  padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   flex: 1;
 }
 
 .card-title {
   margin: 0;
-  font-size: 1.15rem;
+  font-size: 1.05rem;
   color: #fff;
-  font-weight: 700;
+  font-weight: 800;
+  overflow-wrap: anywhere;
 }
 
 .card-meta {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 0.85rem;
-  color: #999;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  flex-wrap: wrap;
 }
 
 .metrics-badge {
-  color: #ff8c42;
-  font-weight: 600;
+  color: var(--accent-primary);
+  font-weight: 700;
 }
 
 .tuning-chips {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-top: 4px;
+  gap: 5px;
+  margin-top: 2px;
 }
 
 .tuning-badge {
-  font-size: 0.75rem;
-  background: rgba(255, 255, 255, 0.04);
+  font-size: 0.73rem;
+  background: var(--bg-surface-elevated, #1c222e);
   border: 1px solid rgba(255, 255, 255, 0.08);
   padding: 3px 8px;
   border-radius: 6px;
-  color: #ccc;
+  color: #d0d5dd;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .add-card {
-  min-height: 250px;
+  min-height: 220px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border: 2px dashed rgba(255, 255, 255, 0.2);
+  border: 1px dashed rgba(255, 255, 255, 0.22);
   background: rgba(255, 255, 255, 0.02);
 }
 
 .plus-icon {
-  font-size: 3.5rem;
-  color: #ff8c42;
+  font-size: 3rem;
+  color: var(--accent-primary);
   line-height: 1;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 
 .add-card p {
   margin: 0;
-  color: #aaa;
-  font-size: 0.95rem;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.loading-state {
+  text-align: center;
+  padding: 36px 12px;
+  color: var(--text-muted);
+}
+
+.empty-garage {
+  padding: 36px 18px;
+  text-align: center;
+}
+
+.empty-icon {
+  font-size: 3rem;
+  margin-bottom: 10px;
+}
+
+.empty-garage h3 {
+  margin: 0 0 8px;
+  font-size: 1.15rem;
+}
+
+.empty-garage p {
+  margin: 0 auto 18px;
+  max-width: 460px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+
+.btn-primary,
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  border-radius: 10px;
+  padding: 11px 16px;
+  font-weight: 700;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.btn-primary {
+  background: var(--accent-primary);
+  color: #fff;
+  border: none;
+}
+
+.btn-secondary {
+  background: var(--bg-surface-elevated, #1c222e);
+  color: var(--text-primary);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+@media (max-width: 480px) {
+  .garage-container {
+    padding: 10px 10px 84px;
+  }
+  .vehicle-grid {
+    grid-template-columns: 1fr;
+  }
+  .garage-header {
+    align-items: flex-start;
+  }
+  .btn-add-vehicle {
+    width: 100%;
+  }
 }
 </style>

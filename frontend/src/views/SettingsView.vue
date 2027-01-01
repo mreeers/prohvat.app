@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, nextTick } from 'vue'
+import { useRoute } from 'vue-router'
 import api from '../services/api'
 import { useAuthStore } from '../stores/auth'
 import {
@@ -8,12 +9,15 @@ import {
   getSosSmsPhone,
   setSosSmsPhone,
   isNativeApp,
-  getPlatformName
+  getPlatformName,
+  DONATE_URL
 } from '../config/env'
 import { buildOfflineSosSms } from '../services/native'
 import { isTelegramMiniApp, linkCurrentAccountToTelegram } from '../services/telegram'
 
 const authStore = useAuthStore()
+const route = useRoute()
+const donateCard = ref<HTMLElement | null>(null)
 const isVisibleOnMap = ref(false)
 const visibilitySaved = ref(false)
 const isLookingForCompany = ref(false)
@@ -39,6 +43,11 @@ const previewSms = () => {
 }
 
 onMounted(async () => {
+  if (route.query.donate) {
+    await nextTick()
+    donateCard.value?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
+
   try {
     const cfg = await api.get('/auth/telegram/config')
     tgEnabled.value = !!cfg.data?.enabled
@@ -220,6 +229,29 @@ const saveConnectionSettings = () => {
         <span v-if="savedMsg" class="ok-text">✓ {{ savedMsg }}</span>
       </div>
     </div>
+
+    <div ref="donateCard" class="settings-card glass-panel donate-card">
+      <h3>❤️ Поддержать проект</h3>
+      <p class="hint donate-text">
+        PROHVAT.APP — на 100% бесплатный сервис: без подписок, платных тарифов и paywall.
+        Все возможности открыты каждому райдеру. Если проект помогает находить компанию на покатушки,
+        вы можете добровольно поддержать его развитие — это не даёт дополнительных функций и ни к чему не обязывает.
+      </p>
+      <div class="actions">
+        <a
+          v-if="DONATE_URL"
+          :href="DONATE_URL"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn-primary donate-btn"
+        >
+          ❤️ Поддержать разработку
+        </a>
+        <span v-else class="donate-stub">
+          Реквизиты для добровольной поддержки скоро появятся здесь
+        </span>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -308,5 +340,53 @@ const saveConnectionSettings = () => {
   text-decoration: none;
   font-weight: 700;
   font-size: 0.85rem;
+}
+
+.donate-card {
+  border-color: rgba(255, 90, 31, 0.28);
+}
+
+.donate-text {
+  line-height: 1.55;
+}
+
+.donate-btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: var(--accent-primary);
+  color: #0b0e13;
+  font-weight: 800;
+}
+
+.donate-stub {
+  display: inline-block;
+  padding: 9px 14px;
+  border-radius: 8px;
+  border: 1px dashed rgba(255, 255, 255, 0.22);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+@media (max-width: 768px) {
+  .settings-page {
+    gap: 12px;
+  }
+
+  .settings-card {
+    padding: 16px;
+  }
+
+  .settings-card .btn-primary,
+  .donate-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .actions {
+    gap: 8px;
+  }
 }
 </style>

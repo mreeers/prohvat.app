@@ -272,6 +272,10 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
             </div>
           </div>
         </div>
+
+        <p class="sos-disclaimer">
+          PROHVAT оповещает райдеров рядом и не заменяет экстренную службу 112.
+        </p>
       </div>
     </div>
   </teleport>
@@ -576,6 +580,16 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
   font-weight: 800;
   font-size: 0.98rem;
   cursor: pointer;
+}
+
+.sos-disclaimer {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  text-align: center;
+  line-height: 1.4;
 }
 
 @keyframes blink {

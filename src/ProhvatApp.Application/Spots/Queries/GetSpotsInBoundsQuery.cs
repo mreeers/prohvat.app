@@ -13,6 +13,7 @@ namespace ProhvatApp.Application.Spots.Queries;
 public class SpotDto
 {
     public Guid Id { get; set; }
+    public Guid CreatorId { get; set; }
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public double Latitude { get; set; }
@@ -65,6 +66,7 @@ public class GetSpotsInBoundsQueryHandler : IRequestHandler<GetSpotsInBoundsQuer
         return spots.Select(s => new SpotDto
         {
             Id = s.Id,
+            CreatorId = s.CreatorId,
             Title = s.Title,
             Description = s.Description,
             Latitude = s.Location.Y,

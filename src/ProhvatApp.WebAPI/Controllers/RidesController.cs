@@ -81,6 +81,94 @@ public class RidesController : ControllerBase
     }
 
     [Authorize]
+    [HttpPut("{id:guid}")]
+    public async Task<IActionResult> UpdateRide(Guid id, [FromBody] UpdateRideRequest request)
+    {
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userIdStr, out var userId)) return Unauthorized();
+
+        var command = new UpdateRideCommand(
+            id,
+            userId,
+            request.Title,
+            request.Description,
+            request.EventDate,
+            (ComplexityType)request.Complexity,
+            request.MaxMembers);
+
+        try
+        {
+            await _mediator.Send(command);
+            return Ok(new { Id = id });
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound();
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
+
+    [Authorize]
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> DeleteRide(Guid id)
+    {
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userIdStr, out var userId)) return Unauthorized();
+
+        try
+        {
+            await _mediator.Send(new DeleteRideCommand(id, userId));
+            await _hubContext.Clients.Group($"RideLive_{id}").SendAsync("RideStatusChanged", new
+            {
+                RideId = id,
+                Status = (int)RideStatus.Failed
+            });
+            return Ok(new { Deleted = true, Id = id });
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound();
+        }
+    }
+
+    [Authorize]
+    [HttpPost("{id:guid}/leave")]
+    public async Task<IActionResult> LeaveRide(Guid id)
+    {
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userIdStr, out var userId)) return Unauthorized();
+
+        try
+        {
+            await _mediator.Send(new LeaveRideCommand(id, userId));
+            return Ok(new { Left = true, Id = id });
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound();
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
+
+    [Authorize]
     [HttpPost("{id:guid}/start")]
     public async Task<IActionResult> StartRide(Guid id)
     {
@@ -295,6 +383,15 @@ public class UpdateRideStatusRequest
 {
     public int Status { get; set; }
     public string? Report { get; set; }
+}
+
+public class UpdateRideRequest
+{
+    public string Title { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public DateTime EventDate { get; set; }
+    public int Complexity { get; set; }
+    public int MaxMembers { get; set; } = 10;
 }
 
 public class SaveLiveTrackRequest

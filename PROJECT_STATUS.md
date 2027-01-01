@@ -157,6 +157,15 @@
   * Telegram webhook `@ProhvatApp` зарегистрирован на `https://prohvat.app/api/telegram/webhook` с `secret_token` из `.env`; `getWebhookInfo` подтверждает URL и `pending_update_count: 0`; POST webhook без секрета возвращает `401`.
   * CORS в `Program.cs` дополнен `https://prohvat.app` и `https://www.prohvat.app`; в `frontend/nginx.conf` добавлены `server_name _`, `client_max_body_size 25m`, `X-Forwarded-Proto`/`X-Forwarded-For` для `/api/`, `/hubs/` и `/s3/`. Локальный доступ `http://192.168.1.197:8080` сохранён.
 
+* **Спринт 1 — Тактический UI, базовый CRUD, брендинг и донат (✅ РЕАЛИЗОВАНО):**
+  * **Единый тактический UI и Mobile 390×844:** `FeedView`, `GarageView`, `NewVehicleView`, `VehicleDetailView`, `ProfileView`, `FriendsView`, `RegisterView`, `SettingsView` приведены к палитре матового тёмного карбона (`#0b0e13` / `#141820` / `#1c222e`, акцент `var(--accent-primary)`); на `<= 768px` глобально отключён `backdrop-filter` (`style.css`), добавлены адаптивные сетки, одноколоночные карточки, скроллируемые табы и защита от горизонтального переполнения. `RegisterView.vue` полностью переведена на русский в стиле `LoginView.vue`.
+  * **Умные Empty States:** для ленты, друзей, гаража, покатушек профиля и бортжурнала добавлены русские подсказки и кнопки целевого действия («Открыть карту и найти компанию», «Найти друзей», «Добавить технику» и др.).
+  * **CRUD покатушек, спотов, техники и комментариев:** `PUT /api/rides/{id}`, `DELETE /api/rides/{id}`, `POST /api/rides/{id}/leave` (только организатор / участник; `403` для чужих, `404` для отсутствующих, `400` при невалидных данных); `DELETE /api/spots/{id}`; `DELETE /api/vehicles/{id}` (с очисткой логов MongoDB); `DELETE /api/interactions/comments/{id}`; удаление рейда чистит участников, приглашения, отзывы, чаты, комментарии и лайки. В `SpotDto` добавлен `CreatorId`.
+  * **UI управления контентом:** в `RideDetailModal.vue` — форма редактирования, удаление с подтверждением, выход из заезда, кнопка «Поделиться»; на карте (`MapComponent.vue`) — удаление своих спотов; в `VehicleDetailView.vue` — удаление техники; в `CommentSection.vue` — иконка удаления своих комментариев. В `SosModal.vue` добавлен дисклеймер «PROHVAT оповещает райдеров рядом и не заменяет экстренную службу 112».
+  * **Прямая ссылка и шеринг рейда:** поддержан переход `/?rideId={guid}` с открытием модалки рейда на карте; кнопка «🔗 Поделиться» формирует приглашение со ссылкой, использует `navigator.share` или копирование в буфер обмена.
+  * **Брендинг SEO/OG и донат:** в `index.html` — заголовок «PROHVAT.APP — Найди компанию на покатушку», `meta description`, OpenGraph/Twitter-теги, SVG-favicon в стиле бренда (`favicon.svg`). В `SettingsView.vue` — карточка добровольной поддержки без paywall, ссылка «❤️ Поддержать проект» в мобильном меню `App.vue`; `DONATE_URL` задаётся через `VITE_DONATE_URL` в `config/env.ts`.
+  * **Unit-тесты CRUD:** `src/ProhvatApp.Application.Tests/Crud/ContentCrudTests.cs` (13 тестов: `403` для чужих, успешное редактирование/удаление владельцем, выход участника, запрет выхода организатора; всего 40/40 PASS).
+
 * **Документация репозитория (✅ РЕАЛИЗОВАНО):**
   * Создан корневой `README.md` для GitHub (продуктовые константы, возможности, архитектура/стек, быстрый старт через Docker Compose, локальные тесты, сборка Android APK, подключение Telegram-бота и SMS-шлюза SOS, Roadmap).
 
@@ -230,7 +239,7 @@
 
 ### Киллер-фичи для Мобильного приложения и Telegram Mini App:
 1. **✅ HTTPS-домен / webhook Telegram-бота `@ProhvatApp` (выполнено 01.01.2027):** `https://prohvat.app` подключён через Nginx Proxy Manager + Let's Encrypt, `TELEGRAM_WEBAPP_URL` и `setWebhook` настроены.
-2. **Фирменная иконка и splash-экран PROHVAT для Android APK**, полировка мобильной верстки оставшихся экранов (`FeedView`, `GarageView`, `ProfileView`) и ненавязчивый блок «Поддержать донатом».
+2. **✅ Фирменная иконка и splash-экран PROHVAT для Android APK (частично выполнено):** добавлены SVG-favicon и SEO/OG-брендинг; полировка мобильной вёрстки `FeedView`, `GarageView`, `ProfileView`, `SettingsView`, `VehicleDetailView`, `FriendsView` и блок добровольного доната реализованы в Спринте 1. Остаётся фирменный splash-экран для Android APK.
 3. **Повторный прогон Playwright/QA E2E на VM 101** после всех P0–P3 фиксов.
 4. **Автовыдача достижений (BackgroundService, ТЗ п. 4.3):**
    * Автоначисление ачивок «Железная задница» (трек >150 км), «Утопленник» (по триггерным словам в БЖ), «Царь гаража», «Лидер стаи».

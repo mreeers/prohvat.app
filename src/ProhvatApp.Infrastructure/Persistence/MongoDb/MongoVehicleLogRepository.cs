@@ -55,4 +55,9 @@ public class MongoVehicleLogRepository : IVehicleLogRepository
     {
         await _context.VehicleLogs.DeleteOneAsync(x => x.Id == id, cancellationToken);
     }
+
+    public async Task DeleteByVehicleIdAsync(Guid vehicleId, CancellationToken cancellationToken = default)
+    {
+        await _context.VehicleLogs.DeleteManyAsync(x => x.VehicleId == vehicleId, cancellationToken);
+    }
 }

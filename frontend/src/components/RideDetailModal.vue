@@ -12,7 +12,7 @@ const props = defineProps<{
   ride: any
 }>()
 
-const emit = defineEmits(['close', 'joined'])
+const emit = defineEmits(['close', 'joined', 'removed', 'left'])
 const authStore = useAuthStore()
 const liveRideStore = useLiveRideStore()
 const router = useRouter()
@@ -24,6 +24,128 @@ const activeTab = ref<'info' | 'members' | 'comments' | 'reviews'>('info')
 const fullRide = ref<any>(null)
 const loadingRide = ref(true)
 const isMember = ref(false)
+
+// Edit / delete / leave / share state
+const editing = ref(false)
+const savingEdit = ref(false)
+const editError = ref('')
+const editTitle = ref('')
+const editDescription = ref('')
+const editEventDate = ref('')
+const editComplexity = ref(1)
+const editMaxMembers = ref(10)
+const deletingRide = ref(false)
+const leavingRide = ref(false)
+const sharing = ref(false)
+
+const currentRideId = computed(() => props.ride?.id || props.ride?.targetId || fullRide.value?.id || '')
+
+const toLocalDateTimeInput = (value: any) => {
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return ''
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+const startEdit = () => {
+  const ride = fullRide.value || props.ride || {}
+  editTitle.value = ride.title || ''
+  editDescription.value = ride.description || ''
+  editEventDate.value = toLocalDateTimeInput(ride.eventDate)
+  editComplexity.value = Number(ride.complexity) || 1
+  editMaxMembers.value = Number(ride.maxMembers) || 10
+  editError.value = ''
+  editing.value = true
+}
+
+const cancelEdit = () => {
+  editing.value = false
+  editError.value = ''
+}
+
+const saveEdit = async () => {
+  if (!editTitle.value.trim()) {
+    editError.value = 'Название покатушки не может быть пустым.'
+    return
+  }
+  if (Number(editMaxMembers.value) < 1) {
+    editError.value = 'Лимит участников должен быть не меньше 1.'
+    return
+  }
+  savingEdit.value = true
+  editError.value = ''
+  try {
+    const parsedDate = editEventDate.value ? new Date(editEventDate.value) : new Date()
+    await api.put(`/rides/${currentRideId.value}`, {
+      title: editTitle.value.trim(),
+      description: editDescription.value.trim(),
+      eventDate: parsedDate.toISOString(),
+      complexity: Number(editComplexity.value),
+      maxMembers: Number(editMaxMembers.value)
+    })
+    editing.value = false
+    toast.success('Покатушка обновлена!')
+    await fetchRideData()
+  } catch (err: any) {
+    editError.value = err.response?.data?.Error || err.response?.data?.error || 'Не удалось обновить покатушку.'
+  } finally {
+    savingEdit.value = false
+  }
+}
+
+const deleteRide = async () => {
+  if (!window.confirm('Удалить покатушку? Участники, комментарии и обсуждение будут удалены. Это действие нельзя отменить.')) return
+  deletingRide.value = true
+  try {
+    await api.delete(`/rides/${currentRideId.value}`)
+    toast.success('Покатушка удалена')
+    emit('removed', currentRideId.value)
+  } catch (err: any) {
+    toast.error(err.response?.data?.Error || err.response?.data?.error || 'Не удалось удалить покатушку.')
+  } finally {
+    deletingRide.value = false
+  }
+}
+
+const leaveRide = async () => {
+  if (!window.confirm('Покинуть заезд? Вы больше не будете в списке участников.')) return
+  leavingRide.value = true
+  try {
+    await api.post(`/rides/${currentRideId.value}/leave`, {})
+    isMember.value = false
+    toast.success('Вы покинули заезд')
+    emit('left', currentRideId.value)
+  } catch (err: any) {
+    toast.error(err.response?.data?.Error || err.response?.data?.error || 'Не удалось покинуть заезд.')
+  } finally {
+    leavingRide.value = false
+  }
+}
+
+const shareRide = async () => {
+  sharing.value = true
+  try {
+    const ride = fullRide.value || props.ride || {}
+    const url = `${window.location.origin}/?rideId=${currentRideId.value}`
+    const dateText = ride.eventDate ? formatDate(ride.eventDate) : ''
+    const text = `🏍️ ${ride.title || 'Покатушка'}${dateText ? ` — ${dateText}` : ''}${ride.cityName ? ` (${ride.cityName})` : ''}\n${ride.description || ''}\n👉 Найди компанию на покатушку в PROHVAT.APP: ${url}`
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      await navigator.share({ title: ride.title || 'PROHVAT.APP', text, url })
+      toast.success('Приглашение отправлено')
+    } else if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      toast.success('Текст-приглашение скопирован в буфер обмена')
+    } else {
+      throw new Error('clipboard unavailable')
+    }
+  } catch (err: any) {
+    if (err?.name !== 'AbortError') {
+      toast.error('Не удалось поделиться ссылкой')
+    }
+  } finally {
+    sharing.value = false
+  }
+}
 
 const reviews = ref<any[]>([])
 const newReviewText = ref('')
@@ -337,6 +459,26 @@ watch(activeTab, async (val) => {
         <button class="close-btn" @click="emit('close')">×</button>
       </div>
 
+      <!-- CRUD & Share Actions -->
+      <div class="modal-actions-row">
+        <button class="btn-action-share" :disabled="sharing" @click="shareRide">
+          🔗 {{ sharing ? 'Готовим ссылку...' : 'Поделиться' }}
+        </button>
+        <template v-if="isOrganizer">
+          <button class="btn-action-edit" :disabled="editing" @click="startEdit">
+            ✏️ Редактировать
+          </button>
+          <button class="btn-action-danger" :disabled="deletingRide" @click="deleteRide">
+            {{ deletingRide ? 'Удаляем...' : '🗑 Удалить' }}
+          </button>
+        </template>
+        <template v-else-if="isMember">
+          <button class="btn-action-danger" :disabled="leavingRide" @click="leaveRide">
+            {{ leavingRide ? 'Покидаем...' : '↩ Покинуть заезд' }}
+          </button>
+        </template>
+      </div>
+
       <!-- Navigation Tabs -->
       <div class="modal-tabs">
         <button :class="{ active: activeTab === 'info' }" @click="activeTab = 'info'">
@@ -394,8 +536,46 @@ watch(activeTab, async (val) => {
             </div>
           </div>
 
+          <!-- Edit Form (Organizer) -->
+          <div v-if="editing" class="edit-panel glass-panel">
+            <h4>✏️ Редактирование покатушки</h4>
+            <label class="edit-field">
+              <span>Название</span>
+              <input v-model="editTitle" class="input-textarea edit-input" maxlength="120" :disabled="savingEdit" placeholder="Название покатушки" />
+            </label>
+            <label class="edit-field">
+              <span>Описание</span>
+              <textarea v-model="editDescription" class="input-textarea" :disabled="savingEdit" placeholder="План заезда, сбор, требования к технике..."></textarea>
+            </label>
+            <div class="edit-grid">
+              <label class="edit-field">
+                <span>Дата и время сбора</span>
+                <input v-model="editEventDate" type="datetime-local" class="input-select" :disabled="savingEdit" />
+              </label>
+              <label class="edit-field">
+                <span>Сложность</span>
+                <select v-model.number="editComplexity" class="input-select" :disabled="savingEdit">
+                  <option :value="1">Лайт</option>
+                  <option :value="2">Средний</option>
+                  <option :value="3">Хард</option>
+                </select>
+              </label>
+              <label class="edit-field">
+                <span>Лимит участников</span>
+                <input v-model.number="editMaxMembers" type="number" min="1" max="100" class="input-select" :disabled="savingEdit" />
+              </label>
+            </div>
+            <p v-if="editError" class="edit-error">⚠️ {{ editError }}</p>
+            <div class="edit-actions">
+              <button class="btn-cancel-edit" :disabled="savingEdit" @click="cancelEdit">Отмена</button>
+              <button class="btn-save-edit" :disabled="savingEdit" @click="saveEdit">
+                {{ savingEdit ? 'Сохранение...' : '💾 Сохранить' }}
+              </button>
+            </div>
+          </div>
+
           <!-- Details Grid -->
-          <div class="details-grid">
+          <div v-show="!editing" class="details-grid">
             <div class="detail-card glass-panel">
               <span class="detail-label">Дата и время сбора</span>
               <span class="detail-val">📅 {{ formatDate((fullRide || ride).eventDate) }}</span>
@@ -643,12 +823,53 @@ watch(activeTab, async (val) => {
   width: 100vw;
   height: 100vh;
   background: rgba(0, 0, 0, 0.75);
-  backdrop-filter: blur(8px);
   z-index: 1200;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 20px;
+}
+
+@media (max-width: 768px) {
+  .modal-backdrop {
+    padding: 0;
+    align-items: flex-end;
+  }
+
+  .modal-content {
+    max-width: 100%;
+    max-height: 92vh;
+    border-radius: 22px 22px 0 0;
+    border-bottom: none;
+  }
+
+  .modal-actions-row {
+    padding: 10px 14px;
+    gap: 6px;
+  }
+
+  .btn-action-share,
+  .btn-action-edit,
+  .btn-action-danger {
+    padding: 7px 10px;
+    font-size: 0.78rem;
+  }
+
+  .modal-header {
+    padding: 14px 16px;
+  }
+
+  .modal-tabs {
+    padding: 0 8px;
+  }
+
+  .modal-body {
+    padding: 16px;
+  }
+
+  .edit-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .modal-content {
@@ -741,6 +962,108 @@ watch(activeTab, async (val) => {
   padding: 22px 24px;
   overflow-y: auto;
   flex: 1;
+}
+
+.modal-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 24px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.btn-action-share,
+.btn-action-edit,
+.btn-action-danger {
+  border-radius: 9px;
+  padding: 8px 14px;
+  font-weight: 700;
+  font-size: 0.82rem;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #1c222e;
+  color: #fff;
+}
+
+.btn-action-edit {
+  border-color: rgba(255, 90, 31, 0.45);
+  color: var(--accent-primary);
+}
+
+.btn-action-danger {
+  background: rgba(217, 45, 32, 0.14);
+  border-color: rgba(217, 45, 32, 0.5);
+  color: #fda29b;
+}
+
+.btn-action-share:disabled,
+.btn-action-edit:disabled,
+.btn-action-danger:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.edit-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+
+.edit-panel h4 {
+  margin: 0;
+  color: var(--accent-primary);
+}
+
+.edit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.edit-input {
+  min-height: 44px;
+}
+
+.edit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+.edit-error {
+  margin: 0;
+  color: #fda29b;
+  font-size: 0.85rem;
+}
+
+.edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.btn-cancel-edit,
+.btn-save-edit {
+  border-radius: 9px;
+  padding: 9px 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-cancel-edit {
+  background: #1c222e;
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.btn-save-edit {
+  background: var(--accent-primary);
+  color: #0b0e13;
+  border: none;
 }
 
 .tab-pane {

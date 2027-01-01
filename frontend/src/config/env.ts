@@ -5,6 +5,9 @@ const STORAGE_SOS_PHONE = 'prohvat_sos_phone'
 const DEFAULT_MOBILE_SERVER_URL = 'http://192.168.1.197:8080'
 const DEFAULT_SOS_SMS_PHONE = '+79000000000'
 
+// Добровольная поддержка проекта (Boosty / ЮMoney / СБП). Можно задать через VITE_DONATE_URL.
+export const DONATE_URL = ((import.meta.env.VITE_DONATE_URL as string | undefined) || '').trim()
+
 export function isNativeApp(): boolean {
   return Capacitor.isNativePlatform()
 }

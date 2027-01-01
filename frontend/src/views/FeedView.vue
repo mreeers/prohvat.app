@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { ref, onMounted, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useToast } from 'vue-toastification'
 import api from '../services/api'
 import RideDetailModal from '../components/RideDetailModal.vue'
 
+const router = useRouter()
 const authStore = useAuthStore()
 const toast = useToast()
 
@@ -412,6 +414,22 @@ watch(selectedSeason, () => {
       <p v-else>
         Пока нет публикаций по выбранному сезону. Будьте первым, кто опубликует отчет о покатушке!
       </p>
+      <div class="empty-actions">
+        <button type="button" class="feed-cta-primary" @click="router.push('/')">
+          🗺️ Открыть карту и найти компанию
+        </button>
+        <router-link v-if="activeTab === 'friends'" to="/friends" class="feed-cta-secondary">
+          👥 Найти друзей
+        </router-link>
+        <button
+          v-else-if="authStore.isAuthenticated()"
+          type="button"
+          class="feed-cta-secondary"
+          @click="showPostForm = true"
+        >
+          📝 Поделиться своей покатушкой
+        </button>
+      </div>
     </div>
 
     <!-- Feed List -->
@@ -1381,5 +1399,96 @@ watch(selectedSeason, () => {
 .link {
   color: #ff7043;
   text-decoration: underline;
+}
+
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.feed-cta-primary,
+.feed-cta-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 11px 18px;
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 0.88rem;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.feed-cta-primary {
+  background: var(--accent-primary);
+  color: #0b0e13;
+  border: none;
+}
+
+.feed-cta-secondary {
+  background: #1c222e;
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+@media (max-width: 768px) {
+  .feed-view-page {
+    padding: 92px 10px 28px !important;
+    overflow-x: hidden;
+  }
+
+  .feed-nav-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .feed-tabs,
+  .season-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .feed-tabs::-webkit-scrollbar,
+  .season-filters::-webkit-scrollbar {
+    display: none;
+  }
+
+  .feed-card {
+    padding: 14px;
+  }
+
+  .card-author-row,
+  .card-footer,
+  .info-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .feed-media,
+  .feed-image,
+  .feed-video,
+  .feed-card img,
+  .feed-card video {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto;
+  }
+
+  .empty-actions {
+    flex-direction: column;
+  }
+
+  .feed-cta-primary,
+  .feed-cta-secondary {
+    width: 100%;
+  }
 }
 </style>
