@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using ProhvatApp.Application.Common.Interfaces;
 using ProhvatApp.Application.Vehicles.Commands.AddVehicleLog;
 using ProhvatApp.Application.Vehicles.Commands.CreateVehicle;
@@ -19,13 +20,20 @@ public class VehiclesController : ControllerBase
     private readonly IFileService _fileService;
     private readonly ILogger<VehiclesController> _logger;
     private readonly Microsoft.Extensions.Caching.Distributed.IDistributedCache _cache;
+    private readonly IApplicationDbContext _context;
 
-    public VehiclesController(IMediator mediator, IFileService fileService, ILogger<VehiclesController> logger, Microsoft.Extensions.Caching.Distributed.IDistributedCache cache)
+    public VehiclesController(
+        IMediator mediator,
+        IFileService fileService,
+        ILogger<VehiclesController> logger,
+        Microsoft.Extensions.Caching.Distributed.IDistributedCache cache,
+        IApplicationDbContext context)
     {
         _mediator = mediator;
         _fileService = fileService;
         _logger = logger;
         _cache = cache;
+        _context = context;
     }
 
     // ── Public endpoints ───────────────────────────────────────────────────────
@@ -35,7 +43,7 @@ public class VehiclesController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> GetCategories()
     {
-        var cacheKey = "vehicle_categories_v2";
+        var cacheKey = "vehicle_categories_v3";
         var jsonOptions = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
         var cachedData = await _cache.GetStringAsync(cacheKey);
 
@@ -44,13 +52,17 @@ public class VehiclesController : ControllerBase
             return Ok(System.Text.Json.JsonSerializer.Deserialize<object[]>(cachedData, jsonOptions));
         }
 
-        var categories = new[] {
-            new { Id = "11111111-1111-1111-1111-111111111111", Name = "Эндуро" },
-            new { Id = "22222222-2222-2222-2222-222222222222", Name = "Снегоходы" },
-            new { Id = "33333333-3333-3333-3333-333333333333", Name = "Боевая Классика" },
-            new { Id = "44444444-4444-4444-4444-444444444444", Name = "Питбайк" },
-            new { Id = "55555555-5555-5555-5555-555555555555", Name = "Квадроцикл" }
-        };
+        var categories = await _context.VehicleCategories
+            .AsNoTracking()
+            .OrderBy(c => c.Name)
+            .Select(c => new
+            {
+                Id = c.Id,
+                Name = c.Name,
+                Season = (int)c.Season,
+                Metric = (int)c.Metric
+            })
+            .ToListAsync(HttpContext.RequestAborted);
 
         var options = new Microsoft.Extensions.Caching.Distributed.DistributedCacheEntryOptions()
             .SetAbsoluteExpiration(TimeSpan.FromHours(1));

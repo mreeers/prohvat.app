@@ -139,30 +139,7 @@ public class DataSeederService : IHostedService
 
     private async Task SeedVehicleCategoriesAsync(ApplicationDbContext context, CancellationToken cancellationToken)
     {
-        var requiredCategories = new List<(Guid Id, string Name, SeasonType Season, MetricType Metric)>
-        {
-            (Guid.Parse("11111111-0000-0000-0000-000000000001"), "Эндуро / Кросс", SeasonType.Summer, MetricType.Hours),
-            (Guid.Parse("11111111-0000-0000-0000-000000000002"), "Боевая Классика / Дрифт", SeasonType.Winter, MetricType.Kilometers),
-            (Guid.Parse("11111111-0000-0000-0000-000000000003"), "Снегоходы", SeasonType.Winter, MetricType.Hours),
-            (Guid.Parse("11111111-0000-0000-0000-000000000004"), "Дорожный мотоцикл / Стрит", SeasonType.Summer, MetricType.Kilometers),
-            (Guid.Parse("11111111-0000-0000-0000-000000000005"), "Квадроциклы / ATV", SeasonType.Summer, MetricType.Hours)
-        };
-
-        foreach (var cat in requiredCategories)
-        {
-            if (!await context.VehicleCategories.AnyAsync(c => c.Name == cat.Name, cancellationToken))
-            {
-                context.VehicleCategories.Add(new VehicleCategory
-                {
-                    Id = cat.Id,
-                    Name = cat.Name,
-                    Season = cat.Season,
-                    Metric = cat.Metric
-                });
-            }
-        }
-
-        await context.SaveChangesAsync(cancellationToken);
+        await ProhvatApp.Application.Common.Helpers.VehicleCategorySeedData.EnsureCategoriesAsync(context, cancellationToken);
     }
 
     private async Task SeedUsersAndSocialContentAsync(ApplicationDbContext context, IVehicleLogRepository? logRepo, CancellationToken cancellationToken)

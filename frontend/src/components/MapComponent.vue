@@ -118,6 +118,7 @@ const openCityPicker = () => {
   showCityPicker.value = !showCityPicker.value
   showCompanyPopover.value = false
   showCreateForm.value = false
+  showQuickRide.value = false
   if (showCityPicker.value) {
     citySearch.value = ''
     void loadCities('')
@@ -185,6 +186,28 @@ const newDesc = ref('')
 const newComplexity = ref(1)
 const newSeason = ref(1) // 1=Summer, 2=Winter, 3=AllSeason
 const createError = ref('')
+
+// Quick Ride («⚡ Быстрый выезд») State
+const showQuickRide = ref(false)
+const quickLat = ref(currentLat)
+const quickLng = ref(currentLng)
+const quickStart = ref('1h')
+const quickComplexity = ref(2)
+const quickTitle = ref('')
+const quickError = ref('')
+const quickSubmitting = ref(false)
+const quickCategories = ref<any[]>([])
+const quickStartOptions = [
+  { id: '30m', label: 'Через 30 мин' },
+  { id: '1h', label: 'Через 1 час' },
+  { id: '2h', label: 'Через 2 часа' },
+  { id: 'today19', label: 'Сегодня 19:00' }
+]
+const quickComplexityOptions = [
+  { value: 1, label: 'Лайт' },
+  { value: 2, label: 'Средний' },
+  { value: 3, label: 'Хард' }
+]
 
 const complexityColors: Record<number, string> = {
   1: '#12b76a',
@@ -312,7 +335,155 @@ const openCreateSpot = () => {
   newSeason.value = props.season === 'snowmobile' ? 2 : 1
   createError.value = ''
   showCompanyPopover.value = false
+  showQuickRide.value = false
   showCreateForm.value = true
+}
+
+const ensureQuickCategories = async () => {
+  if (quickCategories.value.length > 0) return
+  try {
+    const res = await api.get('/vehicles/categories')
+    const list = Array.isArray(res.data) ? res.data : []
+    quickCategories.value = list.map((c: any) => ({
+      id: c.id ?? c.Id,
+      name: c.name ?? c.Name ?? ''
+    }))
+  } catch {
+    quickCategories.value = []
+  }
+}
+
+const openQuickRide = () => {
+  if (!authStore.isAuthenticated()) {
+    toast.warning('Войдите в аккаунт, чтобы создать быстрый выезд')
+    router.push('/auth/login')
+    return
+  }
+  showCreateForm.value = false
+  showCompanyPopover.value = false
+  showCityPicker.value = false
+  quickError.value = ''
+  quickTitle.value = ''
+  quickComplexity.value = 2
+  quickStart.value = '1h'
+  if (map) {
+    const center = map.getCenter()
+    quickLat.value = center[0]
+    quickLng.value = center[1]
+  } else {
+    quickLat.value = currentLat
+    quickLng.value = currentLng
+  }
+  showQuickRide.value = true
+  void ensureQuickCategories()
+}
+
+const closeQuickRide = () => {
+  showQuickRide.value = false
+  quickError.value = ''
+}
+
+const useQuickGps = async () => {
+  try {
+    const pos = await getBestPosition(5000)
+    quickLat.value = pos.latitude
+    quickLng.value = pos.longitude
+    if (map) map.setCenter([pos.latitude, pos.longitude], 14, { duration: 250 })
+    toast.info('Точка сбора установлена по GPS')
+  } catch {
+    toast.error('Не удалось определить местоположение')
+  }
+}
+
+const getQuickEventDate = () => {
+  const now = new Date()
+  if (quickStart.value === '30m') return new Date(now.getTime() + 30 * 60 * 1000)
+  if (quickStart.value === '1h') return new Date(now.getTime() + 60 * 60 * 1000)
+  if (quickStart.value === '2h') return new Date(now.getTime() + 2 * 60 * 60 * 1000)
+  const today19 = new Date(now)
+  today19.setHours(19, 0, 0, 0)
+  if (today19.getTime() <= now.getTime()) today19.setDate(today19.getDate() + 1)
+  return today19
+}
+
+const submitQuickRide = async () => {
+  quickError.value = ''
+  if (!authStore.isAuthenticated()) {
+    router.push('/auth/login')
+    return
+  }
+  if (!Number.isFinite(quickLat.value) || !Number.isFinite(quickLng.value)) {
+    quickError.value = 'Укажите точку сбора: кликните по карте или используйте GPS'
+    return
+  }
+
+  quickSubmitting.value = true
+  try {
+    await ensureQuickCategories()
+    const cats = quickCategories.value
+    let targetCategoryId: string | undefined
+    if (props.season === 'snowmobile') {
+      targetCategoryId = cats.find((c: any) => /снегоход/i.test(c.name))?.id
+        ?? cats.find((c: any) => /сноуборд|лыж/i.test(c.name))?.id
+        ?? cats[0]?.id
+        ?? '22222222-2222-2222-2222-222222222222'
+    } else {
+      targetCategoryId = cats.find((c: any) => /эндуро/i.test(c.name))?.id
+        ?? cats.find((c: any) => /велосипед|ролик/i.test(c.name))?.id
+        ?? cats[0]?.id
+        ?? '11111111-1111-1111-1111-111111111111'
+    }
+
+    const customText = quickTitle.value.trim()
+    const title = customText || '⚡ Быстрый выезд'
+    const description = customText
+      ? `Быстрый выезд с карты: ${customText}`
+      : 'Собираюсь на выезд — присоединяйтесь!'
+    const payload = {
+      title,
+      description,
+      targetCategoryId,
+      eventDate: getQuickEventDate().toISOString(),
+      complexity: quickComplexity.value,
+      season: props.season === 'snowmobile' ? 2 : 1,
+      latitude: quickLat.value,
+      longitude: quickLng.value,
+      cityId: selectedCity.value?.id ?? null,
+      maxMembers: 10,
+      gpxTrackPath: null
+    }
+
+    const res = await api.post('/rides', payload)
+    const rideId = res.data?.id || res.data?.Id
+    showQuickRide.value = false
+    quickTitle.value = ''
+    toast.success('⚡ Быстрый выезд создан — райдеры рядом получат уведомление!')
+
+    if (map) await fetchEvents(map.getBounds())
+    else updateMapMarkers()
+
+    if (rideId) {
+      try {
+        const detailRes = await api.get(`/rides/${rideId}`)
+        selectedRide.value = detailRes.data
+      } catch {
+        selectedRide.value = {
+          id: rideId,
+          title,
+          description,
+          complexity: quickComplexity.value,
+          eventDate: payload.eventDate,
+          startLat: payload.latitude,
+          startLng: payload.longitude,
+          organizerId: authStore.user?.userId
+        }
+      }
+    }
+  } catch (err: any) {
+    quickError.value = err.response?.data?.Error || err.response?.data?.error || 'Не удалось создать быстрый выезд'
+  } finally {
+    quickSubmitting.value = false
+  }
 }
 
 const toggleCompanyMode = async (enable: boolean) => {
@@ -847,6 +1018,11 @@ const initMap = async () => {
     map.events.add('click', (e: any) => {
       if (!authStore.isAuthenticated()) return
       const coords = e.get('coords')
+      if (showQuickRide.value) {
+        quickLat.value = coords[0]
+        quickLng.value = coords[1]
+        return
+      }
       createLat.value = coords[0]
       createLng.value = coords[1]
       newSeason.value = props.season === 'snowmobile' ? 2 : 1
@@ -983,13 +1159,15 @@ onUnmounted(() => {
         <button
           class="seg-btn"
           :class="{ active: props.season === 'enduro' }"
+          title="Лето: Эндуро / Мото / Вело / Ролики"
           @click="setSeason('enduro')"
         >
-          🏍️ Эндуро
+          ☀️ Лето
         </button>
         <button
           class="seg-btn"
           :class="{ active: props.season === 'snowmobile' }"
+          title="Зима: Снегоходы / Дрифт / Борд / Лыжи"
           @click="setSeason('snowmobile')"
         >
           ❄️ Зима
@@ -1015,6 +1193,9 @@ onUnmounted(() => {
             🤝 <span class="company-btn-text">{{ isLookingForCompany ? 'Ищу!' : 'Компания' }}</span>
           </button>
           <button class="tac-action-btn" @click="openCreateSpot">+ Спот</button>
+          <button class="tac-action-btn quick tac-quick-btn" title="Быстрый выезд" @click="openQuickRide">
+            <span class="quick-btn-icon">⚡</span><span class="quick-btn-text">Выезд</span>
+          </button>
           <router-link to="/rides/new" class="tac-action-btn primary">+ Рейд</router-link>
         </template>
       </div>
@@ -1133,6 +1314,71 @@ onUnmounted(() => {
       </div>
     </div>
 
+    <!-- Quick Ride («⚡ Быстрый выезд») Modal Panel -->
+    <div v-if="showQuickRide" class="quick-ride-panel" data-testid="quick-ride-modal">
+      <div class="form-header">
+        <h3>⚡ Быстрый выезд</h3>
+        <button class="close-form-btn" type="button" @click="closeQuickRide">✕</button>
+      </div>
+
+      <div class="quick-step-block">
+        <div class="quick-step-title">1. Точка сбора</div>
+        <div class="quick-point-row">
+          <span class="quick-point-coords">{{ quickLat.toFixed(5) }}, {{ quickLng.toFixed(5) }}</span>
+          <button type="button" class="quick-gps-btn" @click="useQuickGps">🎯 GPS</button>
+        </div>
+        <div class="quick-hint">По умолчанию — центр карты. Кликните по карте, чтобы перенести точку сбора.</div>
+      </div>
+
+      <div class="quick-step-block">
+        <div class="quick-step-title">2. Когда старт</div>
+        <div class="quick-chips">
+          <button
+            v-for="opt in quickStartOptions"
+            :key="opt.id"
+            type="button"
+            class="quick-chip"
+            :class="{ active: quickStart === opt.id }"
+            @click="quickStart = opt.id"
+          >
+            {{ opt.label }}
+          </button>
+        </div>
+      </div>
+
+      <div class="quick-step-block">
+        <div class="quick-step-title">3. Формат выезда</div>
+        <div class="quick-chips">
+          <button
+            v-for="opt in quickComplexityOptions"
+            :key="opt.value"
+            type="button"
+            class="quick-chip"
+            :class="{ active: quickComplexity === opt.value }"
+            @click="quickComplexity = opt.value"
+          >
+            {{ opt.label }}
+          </button>
+        </div>
+        <input
+          v-model="quickTitle"
+          class="input-field quick-title-input"
+          maxlength="80"
+          placeholder="Название или комментарий (необязательно)"
+          @keyup.enter="submitQuickRide"
+        />
+      </div>
+
+      <div v-if="quickError" class="form-error">⚠️ {{ quickError }}</div>
+
+      <div class="form-actions">
+        <button type="button" class="btn-secondary" :disabled="quickSubmitting" @click="closeQuickRide">Отмена</button>
+        <button type="button" class="btn-primary quick-submit-btn" :disabled="quickSubmitting" @click="submitQuickRide">
+          {{ quickSubmitting ? 'Создаём...' : '⚡ Создать выезд' }}
+        </button>
+      </div>
+    </div>
+
     <!-- Create Spot Modal Panel -->
     <div v-if="showCreateForm" class="create-form">
       <div class="form-header">
@@ -1159,8 +1405,8 @@ onUnmounted(() => {
       <div class="form-group">
         <label class="field-label">Сезонность</label>
         <select v-model="newSeason" class="input-field">
-          <option :value="1">Лето (Эндуро)</option>
-          <option :value="2">Зима (Снегоходы / Дрифт)</option>
+          <option :value="1">☀️ Лето (Эндуро / Мото / Вело / Ролики)</option>
+          <option :value="2">❄️ Зима (Снегоходы / Дрифт / Борд / Лыжи)</option>
           <option :value="3">Всесезон</option>
         </select>
       </div>
@@ -1317,12 +1563,19 @@ onUnmounted(() => {
               >
                 Сбросить фильтры
               </button>
-              <router-link v-else-if="authStore.isAuthenticated()" to="/rides/new" class="empty-cta">
-                + Создать рейд
-              </router-link>
-              <router-link v-else to="/auth/login" class="empty-cta">
-                Войти и создать
-              </router-link>
+              <template v-else>
+                <button
+                  v-if="authStore.isAuthenticated()"
+                  type="button"
+                  class="empty-cta quick-cta"
+                  @click="openQuickRide"
+                >
+                  ⚡ Быстрый выезд
+                </button>
+                <router-link v-else to="/auth/login" class="empty-cta">
+                  Войти и создать
+                </router-link>
+              </template>
             </div>
             <div
               v-for="ride in filteredRides"
@@ -1588,6 +1841,125 @@ onUnmounted(() => {
 .tac-action-btn.primary {
   background: var(--accent-primary);
   border-color: var(--accent-primary);
+}
+
+/* Quick Ride Panel */
+.quick-ride-panel {
+  position: absolute;
+  top: 66px;
+  left: 10px;
+  right: 10px;
+  max-width: 380px;
+  margin-left: auto;
+  z-index: 1250;
+  max-height: calc(100% - 140px);
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: #141820;
+  border: 1px solid rgba(255, 186, 73, 0.45);
+  border-radius: 14px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.65);
+  box-sizing: border-box;
+}
+
+.quick-ride-panel h3 {
+  margin: 0;
+  color: #fff;
+  font-size: 1.05rem;
+}
+
+.quick-step-block {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.quick-step-title {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #ffba49;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.quick-point-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.quick-point-coords {
+  font-family: monospace;
+  font-size: 0.82rem;
+  color: #d0d5dd;
+  overflow-wrap: anywhere;
+}
+
+.quick-gps-btn {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #1c222e;
+  color: #fff;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.quick-hint {
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  line-height: 1.35;
+}
+
+.quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.quick-chip {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #1c222e;
+  color: #d0d5dd;
+  border-radius: 999px;
+  padding: 7px 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  max-width: 100%;
+}
+
+.quick-chip.active {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: #fff;
+}
+
+.quick-title-input {
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.quick-submit-btn {
+  min-height: 38px;
+}
+
+.tac-action-btn.quick {
+  border-color: rgba(255, 186, 73, 0.55);
+  color: #ffd166;
+}
+
+.quick-btn-text {
+  margin-left: 4px;
 }
 
 /* Create Spot Panel */
@@ -2466,6 +2838,34 @@ onUnmounted(() => {
     height: 32px;
     padding: 0 7px;
     font-size: 0.72rem;
+  }
+
+  .tac-quick-btn {
+    min-width: 32px;
+    padding: 0 6px;
+  }
+
+  .quick-btn-text {
+    display: none;
+  }
+
+  .quick-ride-panel {
+    top: 62px;
+    left: 8px;
+    right: 8px;
+    max-width: none;
+    max-height: calc(100% - 90px);
+    padding: 14px;
+    box-sizing: border-box;
+  }
+
+  .quick-ride-panel .form-actions {
+    flex-wrap: wrap;
+  }
+
+  .quick-ride-panel .form-actions button {
+    flex: 1 1 140px;
+    min-width: 0;
   }
 
   .map-bottom-sheet {

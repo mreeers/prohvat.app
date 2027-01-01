@@ -67,6 +67,8 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     container_name: prohvat-frontend
+    volumes:
+      - ./downloads:/usr/share/nginx/downloads:ro
     ports:
       - "80:80"
       - "8080:80"

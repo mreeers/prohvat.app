@@ -23,6 +23,10 @@ const detectedCategory = computed(() => {
   if (name.includes('классика') || name.includes('ваз') || name.includes('дрифт')) return 'drift'
   if (name.includes('эндуро') || name.includes('питбайк') || name.includes('кросс')) return 'enduro'
   if (name.includes('снегоход')) return 'snow'
+  if (name.includes('сноуборд')) return 'snowboard'
+  if (name.includes('горные лыжи') || name.includes('лыжи')) return 'alpine_ski'
+  if (name.includes('велосипед') || name.includes('вело') || name.includes('mtb') || name.includes('гравий')) return 'bike'
+  if (name.includes('ролик')) return 'skates'
   return 'general'
 })
 
@@ -123,6 +127,140 @@ const categoryPresets = computed(() => {
         label: 'Проставка руля',
         icon: '🎮',
         options: ['Наклонная проставка 165 мм', 'Сток']
+      }
+    ]
+  }
+
+  if (detectedCategory.value === 'snowboard') {
+    return [
+      {
+        key: 'board',
+        label: 'Доска (бренд / ростовка)',
+        icon: '🏂',
+        options: ['Burton Custom 156', 'Jones Mountain Twin 157', 'Capita DOA 155', 'Ride Warpig 154', 'Другая модель']
+      },
+      {
+        key: 'stiffness',
+        label: 'Жёсткость',
+        icon: '💪',
+        options: ['Мягкая (3/10)', 'Средняя (5/10)', 'Жёсткая (7/10)', 'Экстрим (9/10)']
+      },
+      {
+        key: 'bindings',
+        label: 'Крепления',
+        icon: '🔗',
+        options: ['Union Force', 'Burton Cartel', 'Now Select Pro', 'Flow NX2', 'Сток']
+      },
+      {
+        key: 'boots',
+        label: 'Ботинки',
+        icon: '🥾',
+        options: ['Burton Photon', 'Deeluxe ID', 'Nitro Team', 'ThirtyTwo TM-2', 'Сток']
+      },
+      {
+        key: 'stance',
+        label: 'Стойка / углы',
+        icon: '📐',
+        options: ['Регуляр +15° / -6°', 'Гуфи +15° / -6°', 'Регуляр +18° / -9°', 'Гуфи +18° / -9°', 'Стойка по центру']
+      },
+      {
+        key: 'service',
+        label: 'Сервис (парафин / канты)',
+        icon: '🛠️',
+        options: ['Парафин Swix Universal', 'Парафин + заточка кантов', 'Структура под снег', 'Свежий сервис']
+      }
+    ]
+  }
+
+  if (detectedCategory.value === 'alpine_ski') {
+    return [
+      {
+        key: 'skis',
+        label: 'Лыжи (ростовка / талия)',
+        icon: '🎿',
+        options: ['Atomic Bent 100 180', 'Rossignol Sender 104 186', 'Faction Prodigy 2.0 178', 'Salomon QST 99 181', 'Другая модель']
+      },
+      {
+        key: 'bindings',
+        label: 'Крепления (DIN)',
+        icon: '🔗',
+        options: ['Marker Griffon 13', 'Tyrolia Attack 14', 'Look Pivot 15', 'Salomon STH2 13', 'Сток']
+      },
+      {
+        key: 'boots',
+        label: 'Ботинки',
+        icon: '🥾',
+        options: ['Tecnica Cochise 120', 'Salomon S/Pro 120', 'Dalbello Panterra 120', 'Full Tilt First Chair', 'Сток']
+      },
+      {
+        key: 'avalanche',
+        label: 'Лавинное снаряжение',
+        icon: '🛡️',
+        options: ['Трансивер + щуп + лопата', 'ABS / JetForce рюкзак', 'Лавинный датчик', 'Нет']
+      }
+    ]
+  }
+
+  if (detectedCategory.value === 'bike') {
+    return [
+      {
+        key: 'discipline',
+        label: 'Тип (MTB / Эндуро / Гравий / Шоссе)',
+        icon: '🚲',
+        options: ['MTB даункантри', 'MTB эндуро', 'Гравий', 'Шоссе']
+      },
+      {
+        key: 'fork',
+        label: 'Вилка / амортизатор',
+        icon: '🛞',
+        options: ['RockShox Pike Ultimate', 'Fox Factory 36', 'RockShox Lyrik', 'Fox Float X', 'Жёсткая вилка']
+      },
+      {
+        key: 'drivetrain',
+        label: 'Трансмиссия',
+        icon: '⚙️',
+        options: ['SRAM GX Eagle AXS', 'SRAM GX Eagle', 'Shimano XT M8100', 'Shimano Deore', 'SRAM Rival 1x12']
+      },
+      {
+        key: 'brakes',
+        label: 'Тормоза',
+        icon: '🛑',
+        options: ['SRAM Code RSC', 'SRAM Level TL', 'Shimano XT 4-поршневые', 'Shimano Deore', 'Magura MT7']
+      },
+      {
+        key: 'tires',
+        label: 'Покрышки / бескамерка',
+        icon: '⭕',
+        options: ['Maxxis Minion DHF + High Roller II', 'Schwalbe Nobby Nic', 'Vittoria Mezcal / Barzo', 'Panaracer GravelKing', 'Бескамерка Tubeless']
+      }
+    ]
+  }
+
+  if (detectedCategory.value === 'skates') {
+    return [
+      {
+        key: 'style',
+        label: 'Стиль (Фрискейт / Агрессив / Спид)',
+        icon: '🛼',
+        options: ['Фрискейт', 'Агрессив', 'Спид', 'Фигурное катание', 'Прогулочный']
+      },
+      {
+        key: 'frame',
+        label: 'Рама',
+        icon: '🔧',
+        options: ['Алюминиевая', 'Карбон', 'Композит', 'Сток']
+      },
+      {
+        key: 'wheels',
+        label: 'Колёса (диаметр / жёсткость)',
+        icon: '⭕',
+        options: ['84 мм / 84A', '80 мм / 82A', '72 мм / 86A', '110 мм / 88A']
+      },
+      {
+        key: 'bearings',
+        label: 'Подшипники',
+        icon: '⚙️',
+        options: ['ILQ-9', 'ILQ-7', 'ABEC-7', 'ABEC-9', 'Керамика']
       }
     ]
   }
@@ -229,11 +367,11 @@ const hasActiveSpecs = computed(() => {
     <div class="header-row">
       <div class="title-wrap">
         <span class="category-icon">
-          {{ detectedCategory === 'drift' ? '🏎️' : detectedCategory === 'enduro' ? '🏍️' : detectedCategory === 'snow' ? '❄️' : '🔧' }}
+          {{ detectedCategory === 'drift' ? '🏎️' : detectedCategory === 'enduro' ? '🏍️' : detectedCategory === 'snow' ? '❄️' : detectedCategory === 'snowboard' ? '🏂' : detectedCategory === 'alpine_ski' ? '🎿' : detectedCategory === 'bike' ? '🚲' : detectedCategory === 'skates' ? '🛼' : '🔧' }}
         </span>
         <div>
           <h3>Тюнинг-Конфигуратор</h3>
-          <p class="subtitle">Спек-лист доработок и ключевых компонентов боевой техники</p>
+          <p class="subtitle">Спек-лист техники и снаряжения для выездов</p>
         </div>
       </div>
       <div v-if="!readOnly" class="header-actions">

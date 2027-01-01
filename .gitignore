@@ -17,6 +17,9 @@ dist-ssr/
 .vite/
 *.tsbuildinfo
 
+## Mobile builds (APK not stored in Git; served from ./downloads on VM)
+*.apk
+
 ## Logs
 *.log
 npm-debug.log*
