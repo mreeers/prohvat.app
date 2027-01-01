@@ -37,6 +37,10 @@ namespace ProhvatApp.Infrastructure.Migrations
                 table: "Rides",
                 columns: new[] { "Season", "EventDate" });
 
+            migrationBuilder.DropIndex(
+                name: "IX_Rides_CityId",
+                table: "Rides");
+
             migrationBuilder.CreateIndex(
                 name: "IX_Users_VisibleOnMap_LocationUpdatedAt",
                 table: "Users",
@@ -71,6 +75,11 @@ namespace ProhvatApp.Infrastructure.Migrations
             migrationBuilder.DropIndex(
                 name: "IX_Rides_Season_EventDate",
                 table: "Rides");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Rides_CityId",
+                table: "Rides",
+                column: "CityId");
 
             migrationBuilder.DropIndex(
                 name: "IX_Users_VisibleOnMap_LocationUpdatedAt",

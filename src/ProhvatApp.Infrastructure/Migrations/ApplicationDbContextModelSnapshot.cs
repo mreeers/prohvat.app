@@ -532,8 +532,6 @@ namespace ProhvatApp.Infrastructure.Migrations
 
                     b.HasIndex("Season", "EventDate");
 
-                    b.HasIndex("CityId");
-
                     b.HasIndex("OrganizerId");
 
                     b.HasIndex("StartPoint");
