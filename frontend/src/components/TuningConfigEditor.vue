@@ -572,6 +572,7 @@ const hasActiveSpecs = computed(() => {
   border-radius: 8px;
   cursor: pointer;
   font-size: 0.85rem;
+}
 
 @media (max-width: 768px) {
   .custom-header {
@@ -611,7 +612,6 @@ const hasActiveSpecs = computed(() => {
   .btn-save-primary {
     width: 100%;
   }
-}
 }
 
 .btn-save-sm:hover {
