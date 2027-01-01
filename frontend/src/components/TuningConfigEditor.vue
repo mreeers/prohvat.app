@@ -572,6 +572,46 @@ const hasActiveSpecs = computed(() => {
   border-radius: 8px;
   cursor: pointer;
   font-size: 0.85rem;
+
+@media (max-width: 768px) {
+  .custom-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .custom-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .custom-input {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .custom-input.full-flex {
+    flex: 1 1 100%;
+  }
+
+  .custom-row .sep {
+    display: none;
+  }
+
+  .btn-del {
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+
+  .bottom-actions {
+    justify-content: stretch;
+  }
+
+  .btn-save-primary {
+    width: 100%;
+  }
+}
 }
 
 .btn-save-sm:hover {
