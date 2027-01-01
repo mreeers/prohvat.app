@@ -62,7 +62,6 @@ public class MinioFileService : IFileService
             InputStream = fileStream,
             ContentType = string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType,
             AutoCloseStream = false,
-            DisablePayloadSigning = true,
             DisableDefaultChecksumValidation = true
         };
 
