@@ -2130,4 +2130,14 @@ watch(activeTab, async (val) => {
     width: 100%;
   }
 }
+
+@media (max-width: 480px) {
+  .details-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tab-pane {
+    min-height: 360px;
+  }
+}
 </style>
