@@ -2,6 +2,27 @@
 import { ref, onMounted, computed, watch } from 'vue'
 import api from '../services/api'
 import { useToast } from 'vue-toastification'
+import {
+  RefreshCw,
+  Settings,
+  Square,
+  Zap,
+  Shield,
+  Circle,
+  CircleDot,
+  Wind,
+  Snowflake,
+  Mountain,
+  SlidersHorizontal,
+  Gauge,
+  Link,
+  Footprints,
+  Ruler,
+  Wrench,
+  Bike,
+  Car,
+  Save
+} from 'lucide-vue-next'
 
 const props = defineProps<{
   vehicleId?: string
@@ -37,31 +58,31 @@ const categoryPresets = computed(() => {
       {
         key: 'steering',
         label: 'Выворот подвески',
-        icon: '🔄',
+        icon: RefreshCw,
         options: ['Красноярский выворот', 'Рычаги Турботема Дрифт', 'Рычаги We Ride JL', 'Clubturbo Спец', 'Сток']
       },
       {
         key: 'differential',
         label: 'Блокировка редуктора',
-        icon: '⚙️',
+        icon: Settings,
         options: ['Заварка редуктора 4.1', 'Заварка 4.3 (Тяговая)', 'Заварка 3.9 (Скоростная)', 'Дисковая 2-way', 'Винтовая Val-Racing', 'Сток']
       },
       {
         key: 'handbrake',
         label: 'Гидроручник',
-        icon: '🛑',
+        icon: Square,
         options: ['В контур с регулятором Wilwood', 'На отдельный суппорт', 'Горизонтальный Create Tech', 'Без гидроручника']
       },
       {
         key: 'engine',
         label: 'Двигатель / Питание',
-        icon: '⚡',
+        icon: Zap,
         options: ['1.6 Карбюратор Спорт', '1.6 Инжектор Чип', '16v 1.6 Шеснарь Атмо (130 л.с.)', '16v Шеснарь Турбо', 'Сток']
       },
       {
         key: 'chassis',
         label: 'Кузов / Безопасность',
-        icon: '🛡️',
+        icon: Shield,
         options: ['Болтовой каркас Clubturbo + ковши', 'Распорки стаканов + пружины Нива', 'Амортизаторы SS20 Шоссе', 'Сток']
       }
     ]
@@ -72,31 +93,31 @@ const categoryPresets = computed(() => {
       {
         key: 'suspension',
         label: 'Подвеска',
-        icon: '🛞',
+        icon: CircleDot,
         options: ['WP XACT Pro (тюнинг клапанов)', 'KYB Factory', 'WP Xplor стандарт', 'Ревавлинг клапанов', 'Сток']
       },
       {
         key: 'protection',
         label: 'Защита',
-        icon: '🛡️',
+        icon: Shield,
         options: ['Комплект Арма (радиаторы + картер)', 'Защита радиаторов Hard Glide', 'Пластиковая защита Acerbis', 'Сток']
       },
       {
         key: 'tires',
         label: 'Шины и муссы',
-        icon: '⭕',
+        icon: Circle,
         options: ['Mitas 754 + Tubliss', 'Michelin Enduro Medium + Mousse', 'Kenda Gauntlet + камеры 4mm', 'Сток']
       },
       {
         key: 'exhaust',
         label: 'Выхлопная система',
-        icon: '💨',
+        icon: Wind,
         options: ['FMF Titanium Powercore', 'Akrapovic Racing Line', 'HGS Exhaust', 'Стоковый резонатор']
       },
       {
         key: 'fuel',
         label: 'Топливная система',
-        icon: '⚡',
+        icon: Zap,
         options: ['TPI инжектор + прошивка TSP', 'Keihin PWK 38', 'Mikuni TMX', 'Сток']
       }
     ]
@@ -107,25 +128,25 @@ const categoryPresets = computed(() => {
       {
         key: 'track',
         label: 'Гусеница / Зацеп',
-        icon: '❄️',
+        icon: Snowflake,
         options: ['Зацеп 3.0" (76 мм) PowderMax', 'Зацеп 2.6" (66 мм) универсал', 'Сток']
       },
       {
         key: 'skis',
         label: 'Лыжи',
-        icon: '🎿',
+        icon: Mountain,
         options: ['Blade DS+ горные', 'Curve XS', 'Сток']
       },
       {
         key: 'bumpers',
         label: 'Бамперы и защита',
-        icon: '🛡️',
+        icon: Shield,
         options: ['Усиленный экспедиционный бампер Voevoda', 'Защита радиатора и днища', 'Сток']
       },
       {
         key: 'riser',
         label: 'Проставка руля',
-        icon: '🎮',
+        icon: SlidersHorizontal,
         options: ['Наклонная проставка 165 мм', 'Сток']
       }
     ]
@@ -136,37 +157,37 @@ const categoryPresets = computed(() => {
       {
         key: 'board',
         label: 'Доска (бренд / ростовка)',
-        icon: '🏂',
+        icon: Snowflake,
         options: ['Burton Custom 156', 'Jones Mountain Twin 157', 'Capita DOA 155', 'Ride Warpig 154', 'Другая модель']
       },
       {
         key: 'stiffness',
         label: 'Жёсткость',
-        icon: '💪',
+        icon: Gauge,
         options: ['Мягкая (3/10)', 'Средняя (5/10)', 'Жёсткая (7/10)', 'Экстрим (9/10)']
       },
       {
         key: 'bindings',
         label: 'Крепления',
-        icon: '🔗',
+        icon: Link,
         options: ['Union Force', 'Burton Cartel', 'Now Select Pro', 'Flow NX2', 'Сток']
       },
       {
         key: 'boots',
         label: 'Ботинки',
-        icon: '🥾',
+        icon: Footprints,
         options: ['Burton Photon', 'Deeluxe ID', 'Nitro Team', 'ThirtyTwo TM-2', 'Сток']
       },
       {
         key: 'stance',
         label: 'Стойка / углы',
-        icon: '📐',
+        icon: Ruler,
         options: ['Регуляр +15° / -6°', 'Гуфи +15° / -6°', 'Регуляр +18° / -9°', 'Гуфи +18° / -9°', 'Стойка по центру']
       },
       {
         key: 'service',
         label: 'Сервис (парафин / канты)',
-        icon: '🛠️',
+        icon: Wrench,
         options: ['Парафин Swix Universal', 'Парафин + заточка кантов', 'Структура под снег', 'Свежий сервис']
       }
     ]
@@ -177,25 +198,25 @@ const categoryPresets = computed(() => {
       {
         key: 'skis',
         label: 'Лыжи (ростовка / талия)',
-        icon: '🎿',
+        icon: Mountain,
         options: ['Atomic Bent 100 180', 'Rossignol Sender 104 186', 'Faction Prodigy 2.0 178', 'Salomon QST 99 181', 'Другая модель']
       },
       {
         key: 'bindings',
         label: 'Крепления (DIN)',
-        icon: '🔗',
+        icon: Link,
         options: ['Marker Griffon 13', 'Tyrolia Attack 14', 'Look Pivot 15', 'Salomon STH2 13', 'Сток']
       },
       {
         key: 'boots',
         label: 'Ботинки',
-        icon: '🥾',
+        icon: Footprints,
         options: ['Tecnica Cochise 120', 'Salomon S/Pro 120', 'Dalbello Panterra 120', 'Full Tilt First Chair', 'Сток']
       },
       {
         key: 'avalanche',
         label: 'Лавинное снаряжение',
-        icon: '🛡️',
+        icon: Shield,
         options: ['Трансивер + щуп + лопата', 'ABS / JetForce рюкзак', 'Лавинный датчик', 'Нет']
       }
     ]
@@ -206,31 +227,31 @@ const categoryPresets = computed(() => {
       {
         key: 'discipline',
         label: 'Тип (MTB / Эндуро / Гравий / Шоссе)',
-        icon: '🚲',
+        icon: Bike,
         options: ['MTB даункантри', 'MTB эндуро', 'Гравий', 'Шоссе']
       },
       {
         key: 'fork',
         label: 'Вилка / амортизатор',
-        icon: '🛞',
+        icon: CircleDot,
         options: ['RockShox Pike Ultimate', 'Fox Factory 36', 'RockShox Lyrik', 'Fox Float X', 'Жёсткая вилка']
       },
       {
         key: 'drivetrain',
         label: 'Трансмиссия',
-        icon: '⚙️',
+        icon: Settings,
         options: ['SRAM GX Eagle AXS', 'SRAM GX Eagle', 'Shimano XT M8100', 'Shimano Deore', 'SRAM Rival 1x12']
       },
       {
         key: 'brakes',
         label: 'Тормоза',
-        icon: '🛑',
+        icon: Square,
         options: ['SRAM Code RSC', 'SRAM Level TL', 'Shimano XT 4-поршневые', 'Shimano Deore', 'Magura MT7']
       },
       {
         key: 'tires',
         label: 'Покрышки / бескамерка',
-        icon: '⭕',
+        icon: Circle,
         options: ['Maxxis Minion DHF + High Roller II', 'Schwalbe Nobby Nic', 'Vittoria Mezcal / Barzo', 'Panaracer GravelKing', 'Бескамерка Tubeless']
       }
     ]
@@ -241,25 +262,25 @@ const categoryPresets = computed(() => {
       {
         key: 'style',
         label: 'Стиль (Фрискейт / Агрессив / Спид)',
-        icon: '🛼',
+        icon: Footprints,
         options: ['Фрискейт', 'Агрессив', 'Спид', 'Фигурное катание', 'Прогулочный']
       },
       {
         key: 'frame',
         label: 'Рама',
-        icon: '🔧',
+        icon: Wrench,
         options: ['Алюминиевая', 'Карбон', 'Композит', 'Сток']
       },
       {
         key: 'wheels',
         label: 'Колёса (диаметр / жёсткость)',
-        icon: '⭕',
+        icon: Circle,
         options: ['84 мм / 84A', '80 мм / 82A', '72 мм / 86A', '110 мм / 88A']
       },
       {
         key: 'bearings',
         label: 'Подшипники',
-        icon: '⚙️',
+        icon: Settings,
         options: ['ILQ-9', 'ILQ-7', 'ABEC-7', 'ABEC-9', 'Керамика']
       }
     ]
@@ -394,6 +415,19 @@ const KNOWN_SPEC_LABELS: Record<string, string> = {
   chassis: 'Кузов / Безопасность'
 }
 
+const categoryIcon = computed(() => {
+  switch (detectedCategory.value) {
+    case 'drift': return Car
+    case 'enduro': return Bike
+    case 'snow': return Snowflake
+    case 'snowboard': return Snowflake
+    case 'alpine_ski': return Mountain
+    case 'bike': return Bike
+    case 'skates': return Footprints
+    default: return Wrench
+  }
+})
+
 const presetLabel = (key: string) => {
   const preset = categoryPresets.value.find((p: any) => p.key === key)
   if (preset?.label) return preset.label
@@ -414,7 +448,7 @@ const displayValue = (value: string) => {
     <div class="header-row">
       <div class="title-wrap">
         <span class="category-icon">
-          {{ detectedCategory === 'drift' ? '🏎️' : detectedCategory === 'enduro' ? '🏍️' : detectedCategory === 'snow' ? '❄️' : detectedCategory === 'snowboard' ? '🏂' : detectedCategory === 'alpine_ski' ? '🎿' : detectedCategory === 'bike' ? '🚲' : detectedCategory === 'skates' ? '🛼' : '🔧' }}
+          <component :is="categoryIcon" :size="26" :stroke-width="1.85" />
         </span>
         <div>
           <h3>Тюнинг-Конфигуратор</h3>
@@ -423,7 +457,8 @@ const displayValue = (value: string) => {
       </div>
       <div v-if="!readOnly" class="header-actions">
         <button class="btn-save-sm" :disabled="saving" @click="saveConfig">
-          {{ saving ? 'Сохранение...' : '💾 Сохранить' }}
+          <Save :size="15" :stroke-width="1.85" />
+          {{ saving ? 'Сохранение...' : 'Сохранить' }}
         </button>
       </div>
     </div>
@@ -432,7 +467,9 @@ const displayValue = (value: string) => {
     <div v-if="categoryPresets.length > 0" class="presets-section">
       <div v-for="preset in categoryPresets" :key="preset.key" class="preset-group">
         <div class="preset-label">
-          <span class="preset-icon">{{ preset.icon }}</span>
+          <span class="preset-icon">
+            <component :is="preset.icon" :size="16" :stroke-width="1.85" />
+          </span>
           <strong>{{ preset.label }}</strong>
           <span v-if="config[preset.key]" class="current-badge">
             {{ config[preset.key] }}
@@ -535,10 +572,21 @@ const displayValue = (value: string) => {
 }
 
 .category-icon {
-  font-size: 2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-primary);
+  line-height: 0;
   background: rgba(255, 255, 255, 0.05);
   padding: 8px 12px;
   border-radius: 12px;
+}
+
+.preset-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent-primary);
+  line-height: 0;
 }
 
 .title-wrap h3 {
@@ -577,9 +625,9 @@ const displayValue = (value: string) => {
 
 .current-badge {
   font-size: 0.8rem;
-  background: rgba(255, 107, 0, 0.2);
-  color: #ff8c42;
-  border: 1px solid rgba(255, 107, 0, 0.35);
+  background: color-mix(in srgb, var(--accent-primary) 20%, transparent);
+  color: var(--accent-primary);
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 35%, transparent);
   padding: 2px 8px;
   border-radius: 20px;
   margin-left: 6px;
@@ -602,18 +650,26 @@ const displayValue = (value: string) => {
   transition: all 0.2s ease;
 }
 
+.chip-btn.active {
+  background: var(--accent-primary);
+  color: #11151d;
+  border-color: var(--accent-primary);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent-primary) 35%, transparent);
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
 .chip-btn:hover {
   background: rgba(255, 255, 255, 0.1);
   color: #fff;
   border-color: rgba(255, 255, 255, 0.25);
 }
 
-.chip-btn.active {
-  background: linear-gradient(135deg, #ff6b00 0%, #ff8c42 100%);
-  color: #fff;
-  border-color: #ff8c42;
-  box-shadow: 0 4px 12px rgba(255, 107, 0, 0.35);
-  font-weight: 600;
+.chip-btn.active:hover {
+  color: #11151d;
+  filter: brightness(1.06);
 }
 
 .specs-grid {
@@ -739,24 +795,32 @@ const displayValue = (value: string) => {
 }
 
 .btn-save-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
   padding: 10px 24px;
-  background: linear-gradient(135deg, #ff6b00 0%, #ff8c42 100%);
+  background: var(--accent-primary);
   border: none;
   border-radius: 10px;
-  color: #fff;
-  font-weight: 600;
+  color: #11151d;
+  font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(255, 107, 0, 0.3);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent-primary) 30%, transparent);
 }
 
 .btn-save-sm {
-  padding: 6px 14px;
-  background: rgba(255, 107, 0, 0.15);
-  border: 1px solid rgba(255, 107, 0, 0.35);
-  color: #ff8c42;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  background: color-mix(in srgb, var(--accent-primary) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 35%, transparent);
+  color: var(--accent-primary);
   border-radius: 8px;
   cursor: pointer;
   font-size: 0.85rem;
+  font-weight: 600;
 }
 
 @media (max-width: 768px) {
@@ -808,6 +872,6 @@ const displayValue = (value: string) => {
 }
 
 .btn-save-sm:hover {
-  background: rgba(255, 107, 0, 0.3);
+  background: color-mix(in srgb, var(--accent-primary) 25%, transparent);
 }
 </style>

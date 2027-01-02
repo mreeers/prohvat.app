@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted } from 'vue'
+import { useRoute } from 'vue-router'
 import api from '../services/api'
 import { friendlyApiError } from '../utils/errors'
 import { useAuthStore } from '../stores/auth'
@@ -12,6 +13,22 @@ import {
   openSmsComposer
 } from '../services/native'
 import type { SosSignalItem } from '../stores/app'
+import {
+  X,
+  HeartPulse,
+  Waves,
+  Wrench,
+  Fuel,
+  Compass,
+  AlertTriangle,
+  Radio,
+  MapPin,
+  RefreshCw,
+  Copy,
+  Check,
+  Mail,
+  LogIn
+} from 'lucide-vue-next'
 
 const props = defineProps<{
   modelValue: boolean
@@ -26,14 +43,15 @@ const emit = defineEmits<{
 
 const authStore = useAuthStore()
 const liveRideStore = useLiveRideStore()
+const route = useRoute()
 
 const problemOptions = [
-  { code: 'INJURY', icon: '🚑', label: 'Травма' },
-  { code: 'STUCK', icon: '🌊', label: 'Застрял / Утопил' },
-  { code: 'BREAKDOWN', icon: '🔧', label: 'Поломка' },
-  { code: 'FUEL', icon: '⛽', label: 'Нет топлива' },
-  { code: 'LOST', icon: '🧭', label: 'Потерялся' },
-  { code: 'OTHER', icon: '⚠️', label: 'Другое' }
+  { code: 'INJURY', icon: HeartPulse, label: 'Травма' },
+  { code: 'STUCK', icon: Waves, label: 'Застрял / Утопил' },
+  { code: 'BREAKDOWN', icon: Wrench, label: 'Поломка' },
+  { code: 'FUEL', icon: Fuel, label: 'Нет топлива' },
+  { code: 'LOST', icon: Compass, label: 'Потерялся' },
+  { code: 'OTHER', icon: AlertTriangle, label: 'Другое' }
 ]
 
 const selectedCode = ref('STUCK')
@@ -58,6 +76,16 @@ const smsText = computed(() => {
 })
 
 const hasCoords = computed(() => lat.value !== null && lng.value !== null)
+
+const hasRealSystemPhone = computed(() => {
+  const digits = systemPhone.value.replace(/[^\d+]/g, '')
+  return digits.length >= 10 && !/^\+?79000000000$/.test(digits)
+})
+
+const loginRedirect = computed(() => ({
+  path: '/auth/login',
+  query: { redirect: route.fullPath || '/' }
+}))
 
 const refreshGps = async () => {
   gpsLoading.value = true
@@ -192,6 +220,7 @@ const copySmsText = async () => {
 }
 
 const launchSms = () => {
+  if (!hasRealSystemPhone.value) return
   openSmsComposer(systemPhone.value, smsText.value)
 }
 
@@ -207,14 +236,18 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
             <span class="sos-dot"></span>
             <h2>ЭКСТРЕННЫЙ SOS</h2>
           </div>
-          <button class="close-btn" @click="close" aria-label="Закрыть">✕</button>
+          <button class="close-btn" @click="close" aria-label="Закрыть">
+            <X :size="19" :stroke-width="1.85" />
+          </button>
         </div>
 
         <!-- Active SOS View -->
         <div v-if="activeMySos" class="active-sos-box">
-          <div class="active-pulse-badge">🚨 СИГНАЛ БЕДСТВИЯ АКТИВЕН</div>
+          <div class="active-pulse-badge">
+            <AlertTriangle :size="15" :stroke-width="1.85" /> СИГНАЛ БЕДСТВИЯ АКТИВЕН
+          </div>
           <p class="active-problem">{{ activeMySos.problemLabel }} — {{ activeMySos.message }}</p>
-          <p class="active-coords">📍 {{ formatCoords(activeMySos.latitude, activeMySos.longitude) }}</p>
+          <p class="active-coords"><MapPin :size="15" :stroke-width="1.85" /> {{ formatCoords(activeMySos.latitude, activeMySos.longitude) }}</p>
           <p class="active-time">
             Отправлен: {{ new Date(activeMySos.createdAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) }}
             <span v-if="activeMySos.source === 'SMS'"> · через SMS</span>
@@ -223,26 +256,30 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
           <div v-if="sendError" class="sos-error">{{ sendError }}</div>
 
           <button class="btn-resolve" :disabled="resolving" @click="resolveActiveSos">
-            {{ resolving ? 'Отменяем...' : '✅ Помощь пришла / Отменить SOS' }}
+            <Check :size="18" :stroke-width="1.85" />
+            {{ resolving ? 'Отменяем...' : 'Помощь пришла / Отменить SOS' }}
           </button>
         </div>
 
         <!-- New SOS Dispatch View -->
         <div v-else class="sos-body">
           <div v-if="liveRideStore.activeRideId" class="live-ride-alert-tag">
-            📡 Активный рейд: «{{ liveRideStore.activeRideTitle }}» — оповестит всю колонну + райдеров в 15 км
+            <Radio :size="16" :stroke-width="1.85" />
+            <span>Активный рейд: «{{ liveRideStore.activeRideTitle }}» — оповестит всю колонну + райдеров в 15 км</span>
           </div>
           <div class="gps-bar">
             <div class="gps-info">
-              <span v-if="gpsLoading">📡 Определяем координаты...</span>
-              <span v-else-if="hasCoords">
-                📍 {{ formatCoords(lat!, lng!) }}
+              <span v-if="gpsLoading" class="gps-state">
+                <Radio :size="15" :stroke-width="1.85" /> Определяем координаты...
+              </span>
+              <span v-else-if="hasCoords" class="gps-state">
+                <MapPin :size="15" :stroke-width="1.85" /> {{ formatCoords(lat!, lng!) }}
                 <small v-if="fromCache" class="cache-tag">(из кэша)</small>
               </span>
               <span v-else class="gps-err-text">{{ gpsError || 'Координаты не получены' }}</span>
             </div>
             <button class="refresh-gps-btn" :disabled="gpsLoading" @click="refreshGps">
-              🔄 GPS
+              <RefreshCw :size="15" :stroke-width="1.85" /> GPS
             </button>
           </div>
 
@@ -254,7 +291,9 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
               :class="{ active: selectedCode === item.code }"
               @click="selectedCode = item.code"
             >
-              <span class="problem-icon">{{ item.icon }}</span>
+              <span class="problem-icon">
+                <component :is="item.icon" :size="20" :stroke-width="1.85" />
+              </span>
               <span class="problem-label">{{ item.label }}</span>
             </button>
           </div>
@@ -264,29 +303,42 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
             class="sos-input"
             type="text"
             maxlength="200"
-            placeholder="Ориентир, что сломалось, нужен ли трос/аптечка..."
+            placeholder="Ориентир, поломка, нужен ли трос..."
           />
 
           <div v-if="sendError" class="sos-error">{{ sendError }}</div>
 
           <button class="btn-send-sos" :disabled="sending" @click="sendOnlineSos">
-            {{ sending ? 'ОТПРАВЛЯЕМ...' : '🚨 ОТПРАВИТЬ SOS (РАДИУС 15 КМ)' }}
+            <AlertTriangle :size="18" :stroke-width="1.85" />
+            {{ sending ? 'ОТПРАВЛЯЕМ...' : 'ОТПРАВИТЬ SOS (РАДИУС 15 КМ)' }}
           </button>
 
           <!-- Offline SMS Section -->
-          <div class="offline-box" :class="{ highlight: showOfflineHighlight }">
+          <div v-if="authStore.isAuthenticated()" class="offline-box" :class="{ highlight: showOfflineHighlight }">
             <div class="offline-header">
-              <span>📡 Офлайн-режим (SMS без интернета)</span>
-              <span class="offline-phone">{{ systemPhone }}</span>
+              <span class="offline-heading"><Radio :size="14" :stroke-width="1.85" /> Офлайн-режим (SMS без интернета)</span>
+              <span v-if="hasRealSystemPhone" class="offline-phone">{{ systemPhone }}</span>
+              <span v-else class="offline-phone muted">Номер не настроен</span>
             </div>
             <code class="sms-preview">{{ smsText }}</code>
             <div class="offline-actions">
               <button class="btn-offline-copy" @click="copySmsText">
-                {{ copied ? '✓ Скопировано' : '📋 Копировать' }}
+                <component :is="copied ? Check : Copy" :size="15" :stroke-width="1.85" />
+                {{ copied ? 'Скопировано' : 'Копировать' }}
               </button>
-              <button class="btn-offline-send" :disabled="!hasCoords" @click="launchSms">
-                ✉️ Открыть SMS
+              <button class="btn-offline-send" :disabled="!hasCoords || !hasRealSystemPhone" @click="launchSms">
+                <Mail :size="15" :stroke-width="1.85" />
+                Открыть SMS
               </button>
+            </div>
+          </div>
+
+          <div v-else class="offline-guest-hint">
+            <LogIn :size="17" :stroke-width="1.85" />
+            <div>
+              <strong>Офлайн-SMS с координатами</strong>
+              <p>Войдите в аккаунт и включите GPS, чтобы отправить сообщение близким без интернета.</p>
+              <router-link :to="loginRedirect" class="offline-login-link">Войти в аккаунт</router-link>
             </div>
           </div>
         </div>
@@ -314,9 +366,9 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
 .sos-modal {
   width: 100%;
   max-width: 440px;
-  max-height: 90vh;
+  max-height: 92vh;
   overflow-y: auto;
-  padding: 20px;
+  padding: 18px;
   border: 1px solid rgba(240, 68, 56, 0.55);
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65);
   background: #141820;
@@ -326,7 +378,7 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .sos-title {
@@ -367,15 +419,21 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
 }
 
 .live-ride-alert-tag {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   background: rgba(18, 183, 106, 0.16);
   border: 1px solid rgba(18, 183, 106, 0.45);
   color: #6ce9a6;
   border-radius: 10px;
-  padding: 9px 12px;
-  font-size: 0.8rem;
-  font-weight: 700;
-  margin-bottom: 12px;
+  padding: 8px 10px;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  font-weight: 600;
+  margin-bottom: 10px;
 }
+
+.live-ride-alert-tag svg { flex-shrink: 0; margin-top: 1px; }
 
 .gps-bar {
   display: flex;
@@ -385,9 +443,16 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 10px;
-  padding: 10px 12px;
-  margin-bottom: 14px;
-  font-size: 0.85rem;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  font-size: 0.83rem;
+}
+
+.gps-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .cache-tag {
@@ -400,35 +465,40 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
 }
 
 .refresh-gps-btn {
-  background: rgba(255, 255, 255, 0.1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.15);
   color: #fff;
   padding: 6px 10px;
   min-height: 44px;
   border-radius: 8px;
   cursor: pointer;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   white-space: nowrap;
 }
 
 .problem-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
-  margin-bottom: 14px;
+  gap: 8px;
+  margin-bottom: 10px;
 }
 
 .problem-card {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 12px 10px;
+  min-height: 48px;
+  padding: 8px 10px;
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.04);
   color: #fff;
   cursor: pointer;
-  font-size: 0.9rem;
+  font-size: 0.86rem;
   font-weight: 600;
   transition: all 0.15s ease;
   text-align: left;
@@ -436,28 +506,35 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
 
 .problem-card.active {
   background: rgba(255, 59, 48, 0.25);
-  border-color: #ff453a;
+  border-color: var(--accent-danger);
   box-shadow: 0 0 14px rgba(255, 59, 48, 0.3);
 }
 
 .problem-icon {
-  font-size: 1.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  flex-shrink: 0;
 }
+
+.problem-card.active .problem-icon,
+.problem-card.active .problem-label { color: #fff; }
 
 .sos-input {
   width: 100%;
-  padding: 12px 14px;
+  padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(0, 0, 0, 0.35);
   color: #fff;
-  font-size: 0.9rem;
-  margin-bottom: 12px;
+  font-size: 0.88rem;
+  margin-bottom: 10px;
 }
 
 .sos-input:focus {
   outline: none;
-  border-color: #ff453a;
+  border-color: var(--accent-danger);
 }
 
 .sos-error {
@@ -471,18 +548,22 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
 }
 
 .btn-send-sos {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   width: 100%;
-  padding: 15px;
+  padding: 13px;
   border: none;
   border-radius: 12px;
-  background: linear-gradient(135deg, #ff2d20, #d61a1a);
+  background: var(--accent-danger);
   color: #fff;
-  font-size: 1rem;
-  font-weight: 800;
-  letter-spacing: 0.03em;
+  font-size: 0.94rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
   cursor: pointer;
-  box-shadow: 0 6px 24px rgba(255, 45, 32, 0.45);
-  margin-bottom: 16px;
+  box-shadow: 0 6px 22px rgba(239, 68, 68, 0.35);
+  margin-bottom: 10px;
 }
 
 .btn-send-sos:disabled {
@@ -492,7 +573,7 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
 
 .offline-box {
   border-radius: 12px;
-  padding: 12px;
+  padding: 10px;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
@@ -507,10 +588,16 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   color: var(--text-muted);
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   flex-wrap: wrap;
+}
+
+.offline-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .offline-phone {
@@ -518,16 +605,24 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
   font-weight: 700;
 }
 
+.offline-phone.muted {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
 .sms-preview {
   display: block;
   width: 100%;
-  padding: 8px 10px;
+  max-height: 52px;
+  overflow: auto;
+  padding: 7px 9px;
   border-radius: 8px;
   background: rgba(0, 0, 0, 0.45);
   color: #7ee787;
-  font-size: 0.78rem;
+  font-size: 0.72rem;
+  line-height: 1.35;
   word-break: break-all;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .offline-actions {
@@ -538,14 +633,56 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
 
 .btn-offline-copy,
 .btn-offline-send {
-  padding: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px;
   min-height: 44px;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.15);
   font-weight: 600;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   cursor: pointer;
 }
+
+.offline-guest-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.offline-guest-hint > svg {
+  flex-shrink: 0;
+  color: var(--accent-primary);
+  margin-top: 2px;
+}
+
+.offline-guest-hint strong {
+  display: block;
+  color: var(--text-primary);
+  margin-bottom: 2px;
+}
+
+.offline-guest-hint p {
+  margin: 0 0 7px;
+  color: var(--text-muted);
+}
+
+.offline-login-link {
+  color: var(--accent-primary);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.offline-login-link:hover { text-decoration: underline; }
 
 .btn-offline-copy {
   background: rgba(255, 255, 255, 0.08);
@@ -569,15 +706,17 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
 }
 
 .active-pulse-badge {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 8px 14px;
   border-radius: 999px;
-  background: rgba(255, 59, 48, 0.2);
-  border: 1px solid #ff453a;
-  color: #ff6961;
-  font-weight: 800;
-  font-size: 0.85rem;
-  margin-bottom: 14px;
+  background: rgba(239, 68, 68, 0.2);
+  border: 1px solid #ef4444;
+  color: #ff8c86;
+  font-weight: 700;
+  font-size: 0.82rem;
+  margin-bottom: 12px;
 }
 
 .active-problem {
@@ -588,32 +727,50 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
 
 .active-coords,
 .active-time {
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   color: var(--text-muted);
   margin-bottom: 6px;
 }
 
+.active-coords {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
 .btn-resolve {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   width: 100%;
-  margin-top: 16px;
-  padding: 14px;
+  margin-top: 14px;
+  padding: 13px;
   border: none;
   border-radius: 12px;
-  background: #30d158;
+  background: var(--accent-success);
   color: #0b190f;
-  font-weight: 800;
-  font-size: 0.98rem;
+  font-weight: 700;
+  font-size: 0.96rem;
   cursor: pointer;
 }
 
 .sos-disclaimer {
-  margin: 14px 0 0;
-  padding-top: 12px;
+  margin: 10px 0 0;
+  padding-top: 9px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: 0.73rem;
   text-align: center;
-  line-height: 1.4;
+  line-height: 1.35;
+}
+
+@media (max-width: 480px) {
+  .sos-backdrop { padding: 8px; }
+  .sos-modal { padding: 14px; max-height: calc(100dvh - 16px); }
+  .sos-title h2 { font-size: 1.12rem; }
+  .problem-card { padding: 7px 8px; gap: 6px; font-size: 0.82rem; }
+  .problem-label { line-height: 1.15; }
 }
 
 @keyframes blink {

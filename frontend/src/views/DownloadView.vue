@@ -1,19 +1,22 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
+import { ArrowLeft, Send, Smartphone, Download, WifiOff } from 'lucide-vue-next'
 const router = useRouter()
 </script>
 
 <template>
   <div class="download-page">
     <div class="download-head">
-      <button class="back-btn" type="button" @click="router.push('/')">← На карту</button>
+      <button class="back-btn" type="button" @click="router.push('/')">
+        <ArrowLeft :size="16" :stroke-width="1.85" /> На карту
+      </button>
       <h1>Установить PROHVAT</h1>
       <p class="download-sub">Найди компанию на покатушку — на телефоне или прямо в Telegram</p>
     </div>
 
     <div class="download-grid">
       <section class="download-card glass-panel">
-        <div class="card-icon">✈️</div>
+        <div class="card-icon"><Send :size="28" :stroke-width="1.85" /></div>
         <h2>Telegram Mini App</h2>
         <p class="card-desc">
           Работает на <strong>iPhone и Android без установки</strong>: карта, покатушки, «Ищу компанию»
@@ -35,13 +38,13 @@ const router = useRouter()
       </section>
 
       <section class="download-card glass-panel">
-        <div class="card-icon">🤖</div>
+        <div class="card-icon"><Smartphone :size="28" :stroke-width="1.85" /></div>
         <h2>Android APK</h2>
         <p class="card-desc">
           Приложение для Android с картой, Live Tracking, бортжурналом и офлайн-SMS SOS.
         </p>
         <a href="/downloads/prohvat-app.apk" download="prohvat-app.apk" class="download-btn apk-btn">
-          ⬇️ Скачать APK для Android
+          <Download :size="17" :stroke-width="1.85" /> Скачать APK для Android
         </a>
         <ol class="card-steps">
           <li>Скачайте файл <code>prohvat-app.apk</code>.</li>
@@ -49,8 +52,9 @@ const router = useRouter()
           <li>Подтвердите установку и войдите в аккаунт.</li>
         </ol>
         <div class="sos-note">
-          📴 Офлайн-SMS SOS: приложение умеет сформировать SMS с координатами и причиной,
-          даже если нет мобильного интернета.
+          <WifiOff :size="16" :stroke-width="1.85" />
+          <span>Офлайн-SMS SOS: приложение умеет сформировать SMS с координатами и причиной,
+          даже если нет мобильного интернета.</span>
         </div>
       </section>
     </div>
@@ -120,7 +124,10 @@ const router = useRouter()
 }
 
 .card-icon {
-  font-size: 2rem;
+  display: flex;
+  align-items: center;
+  color: var(--accent-primary);
+  line-height: 0;
 }
 
 .download-card h2 {
@@ -139,6 +146,7 @@ const router = useRouter()
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
   min-height: 44px;
   padding: 10px 14px;
   border-radius: 10px;

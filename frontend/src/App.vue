@@ -14,6 +14,27 @@ import {
 import { initTelegramMiniApp, isTelegramMiniApp, tryTelegramAutoLogin } from './services/telegram'
 import { DONATE_URL } from './config/env'
 import SosModal from './components/SosModal.vue'
+import {
+  Map as MapIcon,
+  Newspaper,
+  Bike,
+  MessageSquare,
+  Users,
+  Download,
+  Bell,
+  Settings,
+  LogOut,
+  LogIn,
+  ShieldAlert,
+  Menu,
+  User,
+  UserRound,
+  MapPin,
+  PlusCircle,
+  Heart,
+  WifiOff,
+  X
+} from 'lucide-vue-next'
 
 const authStore = useAuthStore()
 const appStore = useAppStore()
@@ -104,7 +125,7 @@ const handleReceiveUrgentSos = (signal: SosSignalItem) => {
   if (signal.userId !== authStore.user?.userId) {
     appStore.urgentSosBanner = signal
     notifyUrgentSos(
-      `🚨 SOS от @${signal.username}`,
+      `SOS от @${signal.username}`,
       `${signal.problemLabel}: ${signal.message}`
     )
   }
@@ -239,48 +260,87 @@ watch(() => authStore.token, (newToken) => {
           <span v-if="isTgApp" class="tg-pill">TG</span>
         </div>
 
-        <div class="header-right">
-          <template v-if="!authStore.isAuthenticated()">
-            <router-link to="/auth/login" class="btn-primary login-header-btn">Войти</router-link>
+        <nav class="desktop-nav" aria-label="Основная навигация">
+          <router-link to="/" class="desktop-nav-link" :class="{ active: isMapRoute }">
+            <MapIcon :size="18" :stroke-width="1.85" />
+            <span>Карта</span>
+          </router-link>
+          <router-link to="/feed" class="desktop-nav-link" :class="{ active: route.path.startsWith('/feed') }">
+            <Newspaper :size="18" :stroke-width="1.85" />
+            <span>Лента</span>
+          </router-link>
+          <template v-if="authStore.isAuthenticated()">
+            <router-link to="/garage" class="desktop-nav-link" :class="{ active: route.path.startsWith('/garage') }">
+              <Bike :size="18" :stroke-width="1.85" />
+              <span>Гараж</span>
+            </router-link>
+            <router-link to="/messages" class="desktop-nav-link" :class="{ active: route.path.startsWith('/messages') }">
+              <MessageSquare :size="18" :stroke-width="1.85" />
+              <span>Сообщения</span>
+            </router-link>
+            <router-link to="/friends" class="desktop-nav-link" :class="{ active: route.path.startsWith('/friends') }">
+              <Users :size="18" :stroke-width="1.85" />
+              <span>Друзья</span>
+            </router-link>
           </template>
-          <template v-else>
-            <!-- Desktop SOS Quick Trigger -->
-            <button
-              @click="openSosModal"
-              class="header-sos-btn"
-              :class="{ active: !!activeMySos }"
-              title="Экстренный вызов SOS"
-            >
-              🚨 SOS
-            </button>
+          <router-link to="/download" class="desktop-nav-link" :class="{ active: route.path.startsWith('/download') }">
+            <Download :size="18" :stroke-width="1.85" />
+            <span>Скачать</span>
+          </router-link>
+        </nav>
 
-            <!-- Notifications Bell -->
+        <div class="header-right">
+          <button
+            @click="openSosModal"
+            class="header-sos-btn"
+            :class="{ active: !!activeMySos }"
+            title="Экстренный вызов SOS"
+          >
+            <ShieldAlert :size="17" :stroke-width="1.85" />
+            <span>SOS</span>
+          </button>
+
+          <template v-if="authStore.isAuthenticated()">
             <div class="notif-wrapper">
-              <button @click="showNotifications = !showNotifications" class="icon-btn">
-                🔔
+              <button class="icon-btn" aria-label="Уведомления" @click="showNotifications = !showNotifications">
+                <Bell :size="18" :stroke-width="1.85" />
                 <span v-if="unreadCount > 0" class="badge">{{ unreadCount }}</span>
               </button>
               <div v-if="showNotifications" class="notifications-dropdown glass-panel">
-                <h4 style="margin: 0 0 10px 0; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 5px;">Уведомления</h4>
-                <div v-if="notifications.length === 0" style="color:#98a2b3; font-size:0.9em;">Нет новых уведомлений</div>
+                <h4 class="notif-title">Уведомления</h4>
+                <div v-if="notifications.length === 0" class="notif-empty">Нет новых уведомлений</div>
                 <div v-for="n in notifications" :key="n.id" class="notif-item" :class="{ unread: !n.isRead }" @click="readNotification(n)">
                   {{ n.message }}
                 </div>
               </div>
             </div>
 
-            <!-- Profile Link in Header -->
+            <router-link to="/settings" class="icon-btn header-settings-btn" title="Настройки" aria-label="Настройки">
+              <Settings :size="18" :stroke-width="1.85" />
+            </router-link>
+
             <router-link
               v-if="authStore.user?.username"
               :to="`/profile/${authStore.user.username}`"
               class="profile-nav-link"
+              title="Мой профиль"
             >
               <div class="avatar-mini">{{ authStore.user.username.charAt(0).toUpperCase() }}</div>
               <span class="profile-username">{{ authStore.user.username }}</span>
             </router-link>
 
-            <button @click="handleLogout" class="btn-secondary logout-btn">Выйти</button>
+            <button @click="handleLogout" class="icon-btn logout-btn" title="Выйти" aria-label="Выйти">
+              <LogOut :size="18" :stroke-width="1.85" />
+            </button>
           </template>
+          <router-link
+            v-else-if="route.path !== '/auth/login'"
+            to="/auth/login"
+            class="btn-primary login-header-btn"
+          >
+            <LogIn :size="16" :stroke-width="1.85" />
+            <span>Войти</span>
+          </router-link>
         </div>
       </div>
     </header>
@@ -293,7 +353,7 @@ watch(() => authStore.token, (newToken) => {
       aria-live="polite"
       data-testid="offline-banner"
     >
-      <span class="offline-banner-text">📡 Нет сети — доступен офлайн-SMS SOS</span>
+      <span class="offline-banner-text"><WifiOff :size="16" :stroke-width="1.85" class="inline-icon" /> Нет сети — доступен офлайн-SMS SOS</span>
       <button type="button" class="offline-sos-btn" @click="openSosModal">SOS</button>
     </div>
 
@@ -301,50 +361,18 @@ watch(() => authStore.token, (newToken) => {
     <div v-if="appStore.urgentSosBanner" class="urgent-sos-banner">
       <div class="urgent-sos-content">
         <span class="urgent-sos-text">
-          🚨 <strong>SOS от @{{ appStore.urgentSosBanner.username }}</strong>
+          <ShieldAlert :size="17" :stroke-width="1.85" class="inline-icon" /> <strong>SOS от @{{ appStore.urgentSosBanner.username }}</strong>
           ({{ appStore.urgentSosBanner.problemLabel }}): {{ appStore.urgentSosBanner.message }}
         </span>
         <div class="urgent-sos-actions">
           <button class="urgent-map-btn" @click="openSosOnMap(appStore.urgentSosBanner)">На карту →</button>
-          <button class="urgent-dismiss-btn" @click="appStore.urgentSosBanner = null">✕</button>
+          <button class="urgent-dismiss-btn" aria-label="Скрыть" @click="appStore.urgentSosBanner = null"><X :size="16" :stroke-width="1.85" /></button>
         </div>
       </div>
     </div>
 
     <!-- Main Page Layout -->
     <div :class="['page-layout', { 'full-width': isMapRoute }]">
-      <!-- Left Sidebar (Desktop) -->
-      <aside class="sidebar" v-if="authStore.isAuthenticated()">
-        <nav class="sidebar-nav">
-          <router-link v-if="authStore.user?.username" :to="`/profile/${authStore.user.username}`" class="sidebar-link">
-            <span class="icon">👤</span> Моя страница
-          </router-link>
-          <router-link to="/feed" class="sidebar-link">
-            <span class="icon">📰</span> Новости
-          </router-link>
-          <router-link to="/friends" class="sidebar-link">
-            <span class="icon">👥</span> Мои друзья
-          </router-link>
-          <router-link to="/map/users" class="sidebar-link" :class="{ 'router-link-active': route.path === '/' }">
-            <span class="icon">🗺️</span> Карта райдеров
-          </router-link>
-          <router-link to="/map/spots" class="sidebar-link">
-            <span class="icon">📍</span> Споты
-          </router-link>
-          <router-link to="/garage" class="sidebar-link">
-            <span class="icon">🏍️</span> Гараж
-          </router-link>
-          <router-link to="/messages" class="sidebar-link">
-            <span class="icon">💬</span> Сообщения
-          </router-link>
-          <div class="sidebar-divider"></div>
-          <router-link to="/settings" class="sidebar-link">
-            <span class="icon">⚙️</span> Настройки
-          </router-link>
-        </nav>
-      </aside>
-
-      <!-- Center Content Area -->
       <main class="content">
         <router-view />
       </main>
@@ -353,18 +381,19 @@ watch(() => authStore.token, (newToken) => {
     <!-- Mobile Bottom Navigation Bar (always visible on <=768px, including guests) -->
     <nav class="mobile-bottom-nav">
       <router-link to="/" class="mobile-nav-item" :class="{ active: isMapRoute }">
-        <span class="m-icon">🗺️</span>
+        <MapIcon :size="21" :stroke-width="1.85" class="m-icon" />
         <span>Карта</span>
       </router-link>
       <router-link to="/feed" class="mobile-nav-item" :class="{ active: route.path === '/feed' }">
-        <span class="m-icon">📰</span>
+        <Newspaper :size="21" :stroke-width="1.85" class="m-icon" />
         <span>Лента</span>
       </router-link>
-      <button class="mobile-sos-fab" :class="{ active: !!activeMySos }" @click="openSosModal">
+      <button class="mobile-sos-fab" :class="{ active: !!activeMySos }" @click="openSosModal" aria-label="Экстренный SOS">
+        <ShieldAlert :size="19" :stroke-width="1.85" />
         <span>SOS</span>
       </button>
       <router-link to="/garage" class="mobile-nav-item" :class="{ active: route.path.startsWith('/garage') }">
-        <span class="m-icon">🏍️</span>
+        <Bike :size="21" :stroke-width="1.85" class="m-icon" />
         <span>Гараж</span>
       </router-link>
       <button
@@ -373,7 +402,7 @@ watch(() => authStore.token, (newToken) => {
         :class="{ active: showMobileMenu }"
         @click="showMobileMenu = !showMobileMenu"
       >
-        <span class="m-icon">☰</span>
+        <Menu :size="21" :stroke-width="1.85" class="m-icon" />
         <span>Меню</span>
       </button>
       <router-link
@@ -382,7 +411,7 @@ watch(() => authStore.token, (newToken) => {
         class="mobile-nav-item"
         :class="{ active: route.path.startsWith('/auth') }"
       >
-        <span class="m-icon">👤</span>
+        <UserRound :size="21" :stroke-width="1.85" class="m-icon" />
         <span>Войти</span>
       </router-link>
     </nav>
@@ -395,31 +424,31 @@ watch(() => authStore.token, (newToken) => {
         </div>
         <div class="mobile-menu-grid">
           <router-link v-if="authStore.user?.username" :to="`/profile/${authStore.user.username}`" class="sheet-link" @click="showMobileMenu = false">
-            👤 Моя страница
+            <User :size="18" :stroke-width="1.85" /><span>Моя страница</span>
           </router-link>
           <router-link to="/friends" class="sheet-link" @click="showMobileMenu = false">
-            👥 Друзья
+            <Users :size="18" :stroke-width="1.85" /><span>Друзья</span>
           </router-link>
           <router-link to="/map/spots" class="sheet-link" @click="showMobileMenu = false">
-            📍 Споты
+            <MapPin :size="18" :stroke-width="1.85" /><span>Споты</span>
           </router-link>
           <router-link to="/messages" class="sheet-link" @click="showMobileMenu = false">
-            💬 Сообщения
+            <MessageSquare :size="18" :stroke-width="1.85" /><span>Сообщения</span>
           </router-link>
           <router-link to="/rides/new" class="sheet-link" @click="showMobileMenu = false">
-            ➕ Создать рейд
+            <PlusCircle :size="18" :stroke-width="1.85" /><span>Создать рейд</span>
           </router-link>
           <router-link to="/settings" class="sheet-link" @click="showMobileMenu = false">
-            ⚙️ Настройки
+            <Settings :size="18" :stroke-width="1.85" /><span>Настройки</span>
           </router-link>
           <router-link to="/download" class="sheet-link" @click="showMobileMenu = false">
-            📲 Скачать приложение
+            <Download :size="18" :stroke-width="1.85" /><span>Скачать приложение</span>
           </router-link>
           <button type="button" class="sheet-link donate-sheet" @click="handleDonateClick">
-            ❤️ Поддержать проект
+            <Heart :size="18" :stroke-width="1.85" /><span>Поддержать проект</span>
           </button>
           <button class="sheet-link logout-sheet" @click="handleLogout">
-            🚪 Выйти
+            <LogOut :size="18" :stroke-width="1.85" /><span>Выйти</span>
           </button>
         </div>
       </div>
@@ -452,18 +481,19 @@ watch(() => authStore.token, (newToken) => {
   height: calc(56px + env(safe-area-inset-top));
   padding-top: env(safe-area-inset-top);
   z-index: 1000;
-  background: #0b0e13;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(9, 12, 17, 0.97);
+  border-bottom: var(--border-glass);
 }
 
 .header-content {
-  max-width: 1200px;
+  max-width: 1320px;
   margin: 0 auto;
   height: 56px;
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 16px;
   align-items: center;
-  padding: 0 16px;
+  padding: 0 20px;
 }
 
 .brand-group {
@@ -471,6 +501,7 @@ watch(() => authStore.token, (newToken) => {
   align-items: center;
   gap: 10px;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .logo {
@@ -478,9 +509,9 @@ watch(() => authStore.token, (newToken) => {
   align-items: center;
   gap: 8px;
   font-family: var(--font-heading);
-  font-weight: 800;
-  font-size: 1.45rem;
-  letter-spacing: -0.04em;
+  font-weight: 700;
+  font-size: 1.35rem;
+  letter-spacing: -0.03em;
   white-space: nowrap;
 }
 
@@ -495,53 +526,108 @@ watch(() => authStore.token, (newToken) => {
 .dot { color: var(--accent-primary); }
 
 .season-pill {
-  font-size: 0.65rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
   padding: 3px 8px;
-  border-radius: 6px;
+  border-radius: 999px;
   background: var(--bg-surface-elevated);
-  border: 1px solid var(--accent-primary);
-  color: var(--accent-primary);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-secondary);
 }
 
 .tg-pill {
   font-size: 0.62rem;
-  font-weight: 800;
+  font-weight: 600;
   padding: 3px 6px;
   border-radius: 6px;
   background: rgba(36, 161, 222, 0.2);
   border: 1px solid #24a1de;
-  color: #54c7ff;
+  color: #7dd3fc;
+}
+
+.desktop-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.desktop-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  color: var(--text-muted);
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.desktop-nav-link svg { flex-shrink: 0; }
+
+.desktop-nav-link:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.desktop-nav-link.active {
+  color: var(--text-primary);
+  background: var(--bg-surface-elevated);
 }
 
 .header-right {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
+  justify-content: flex-end;
 }
 
 .login-header-btn {
-  padding: 8px 16px;
-  font-size: 0.88rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  min-height: 36px;
+  font-size: 0.85rem;
+  font-weight: 600;
   text-decoration: none;
-  border-radius: 8px;
+  border-radius: 9px;
+  box-shadow: none;
+  white-space: nowrap;
+}
+
+.login-header-btn:hover {
+  transform: none;
+  box-shadow: 0 0 0 1px var(--accent-primary);
+  filter: brightness(1.06);
 }
 
 .header-sos-btn {
-  background: #d92d20;
-  color: #fff;
-  border: 1px solid #f04438;
-  border-radius: 8px;
-  padding: 6px 14px;
-  font-size: 0.82rem;
-  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  border-radius: 9px;
+  padding: 7px 11px;
+  min-height: 36px;
+  font-size: 0.78rem;
+  font-weight: 600;
   cursor: pointer;
   letter-spacing: 0.03em;
-  transition: transform 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 .header-sos-btn:hover {
-  transform: scale(1.04);
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(239, 68, 68, 0.6);
 }
 .header-sos-btn.active {
   animation: pulseSos 1.2s infinite;
@@ -561,8 +647,8 @@ watch(() => authStore.token, (newToken) => {
   justify-content: space-between;
   gap: 8px;
   padding: 6px 14px;
-  background: #ff5a1f;
-  color: #0b0e13;
+  background: var(--accent-primary);
+  color: #fff;
   border-bottom: 1px solid rgba(0, 0, 0, 0.25);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
 }
@@ -570,9 +656,17 @@ watch(() => authStore.token, (newToken) => {
 .offline-banner-text {
   flex: 1;
   min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 0.82rem;
-  font-weight: 800;
+  font-weight: 600;
   line-height: 1.2;
+}
+
+.inline-icon {
+  vertical-align: -3px;
+  flex-shrink: 0;
 }
 
 .offline-sos-btn {
@@ -642,23 +736,26 @@ watch(() => authStore.token, (newToken) => {
 }
 
 .urgent-dismiss-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: rgba(255, 255, 255, 0.2);
   color: #fff;
   border: none;
   border-radius: 8px;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   cursor: pointer;
 }
 
 /* Page Layout */
 .page-layout {
   display: flex;
-  max-width: 1200px;
+  max-width: 1240px;
   margin: calc(72px + env(safe-area-inset-top)) auto 0 auto;
-  padding: 0 16px;
+  padding: 0 20px;
   width: 100%;
-  gap: 24px;
+  gap: 0;
 }
 
 .page-layout.full-width {
@@ -672,57 +769,6 @@ watch(() => authStore.token, (newToken) => {
   padding-bottom: 0;
 }
 
-/* Sidebar */
-.sidebar {
-  width: 220px;
-  flex-shrink: 0;
-}
-.page-layout.full-width .sidebar {
-  padding: 16px 0 0 16px;
-}
-
-.sidebar-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  position: sticky;
-  top: 72px;
-}
-
-.sidebar-link {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 9px 12px;
-  color: var(--text-primary);
-  text-decoration: none;
-  font-size: 0.95rem;
-  border-radius: 8px;
-  transition: background 0.15s ease;
-}
-
-.sidebar-link:hover {
-  background: var(--bg-surface-elevated);
-}
-
-.sidebar-link.router-link-active {
-  background: var(--bg-surface-elevated);
-  font-weight: 700;
-  border-left: 3px solid var(--accent-primary);
-}
-
-.sidebar-divider {
-  height: 1px;
-  background: rgba(255, 255, 255, 0.1);
-  margin: 8px 0;
-}
-
-.icon {
-  font-size: 1.1rem;
-  width: 20px;
-  text-align: center;
-}
-
 /* Content Area */
 .content {
   flex: 1;
@@ -732,27 +778,40 @@ watch(() => authStore.token, (newToken) => {
 
 /* Shared Header UI Elements */
 .icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
   background: var(--bg-surface-elevated);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: var(--border-glass);
   cursor: pointer;
-  font-size: 1.1rem;
-  color: white;
-  padding: 6px 10px;
-  border-radius: 8px;
+  color: var(--text-secondary);
+  border-radius: 9px;
   position: relative;
+  text-decoration: none;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.icon-btn:hover {
+  color: var(--text-primary);
+  border-color: rgba(255, 255, 255, 0.16);
+  background: #1c2330;
 }
 
 .profile-nav-link {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 10px;
+  padding: 4px 10px 4px 4px;
+  min-height: 38px;
   background: var(--bg-surface-elevated);
-  border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  border: var(--border-glass);
   text-decoration: none !important;
-  color: white !important;
-  font-size: 0.875rem;
+  color: var(--text-primary) !important;
+  font-size: 0.84rem;
   font-weight: 600;
 }
 
@@ -764,20 +823,19 @@ watch(() => authStore.token, (newToken) => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.8rem;
-  font-weight: 800;
+  font-size: 0.78rem;
+  font-weight: 700;
   color: #fff;
   flex-shrink: 0;
 }
 
 .logout-btn {
-  background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.18);
   color: var(--text-muted);
-  padding: 6px 14px;
-  border-radius: 8px;
-  cursor: pointer;
-  font-size: 0.85rem;
+}
+
+.logout-btn:hover {
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.35);
 }
 
 .notif-wrapper { position: relative; }
@@ -790,31 +848,46 @@ watch(() => authStore.token, (newToken) => {
   color: white;
   border-radius: 50%;
   padding: 1px 6px;
-  font-size: 0.68rem;
-  font-weight: 800;
+  font-size: 0.66rem;
+  font-weight: 700;
 }
 
 .notifications-dropdown {
   position: absolute;
   top: 46px;
   right: 0;
-  width: 300px;
+  width: 320px;
   max-height: 400px;
   overflow-y: auto;
   z-index: 2000;
-  padding: 16px;
-  background: #141820;
+  padding: 14px;
+  background: var(--bg-card);
+}
+
+.notif-title {
+  margin: 0 0 10px 0;
+  padding-bottom: 8px;
+  border-bottom: var(--border-glass);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.notif-empty {
+  color: var(--text-muted);
+  font-size: 0.86rem;
 }
 
 .notif-item {
   padding: 10px;
-  border-radius: 8px;
+  border-radius: 9px;
   margin-bottom: 8px;
   cursor: pointer;
   background: var(--bg-surface-elevated);
-  font-size: 0.88em;
-  color: white;
+  font-size: 0.86rem;
+  color: var(--text-secondary);
 }
+
+.notif-item:hover { color: var(--text-primary); }
 
 .notif-item.unread {
   border-left: 3px solid var(--accent-primary);
@@ -826,9 +899,32 @@ watch(() => authStore.token, (newToken) => {
   display: none;
 }
 
+@media (min-width: 769px) and (max-width: 1120px) {
+  .header-content {
+    gap: 8px;
+    padding: 0 12px;
+  }
+
+  .desktop-nav { gap: 2px; }
+
+  .desktop-nav-link {
+    padding: 8px 8px;
+    font-size: 0.8rem;
+  }
+
+  .desktop-nav-link svg { display: none; }
+
+  .profile-username { display: none; }
+
+  .header-sos-btn span { display: none; }
+  .header-sos-btn { padding: 8px 10px; }
+}
+
 @media (max-width: 768px) {
-  .sidebar,
+  .desktop-nav,
   .header-sos-btn,
+  .login-header-btn,
+  .header-settings-btn,
   .profile-username,
   .logout-btn {
     display: none;
@@ -839,8 +935,22 @@ watch(() => authStore.token, (newToken) => {
   }
 
   .header-content {
+    display: flex;
+    justify-content: space-between;
     height: 52px;
     padding: 0 12px;
+  }
+
+  .logo { font-size: 1.15rem; }
+  .logo-mark { width: 24px; height: 24px; }
+
+  .header-right { gap: 6px; }
+
+  .profile-nav-link {
+    padding: 3px;
+    min-height: 36px;
+    background: transparent;
+    border-color: transparent;
   }
 
   .urgent-sos-banner {
@@ -884,6 +994,9 @@ watch(() => authStore.token, (newToken) => {
     padding: 0 12px;
   }
 
+  .urgent-dismiss-btn { width: 40px; height: 40px; }
+  .urgent-map-btn { min-height: 40px; }
+
   .page-layout.full-width {
     margin-top: calc(52px + env(safe-area-inset-top));
     padding: 0;
@@ -926,8 +1039,8 @@ watch(() => authStore.token, (newToken) => {
     bottom: 0;
     height: calc(66px + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom);
-    background: #0f131a;
-    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(13, 17, 24, 0.98);
+    border-top: var(--border-glass);
     z-index: 1400;
   }
 
@@ -941,11 +1054,12 @@ watch(() => authStore.token, (newToken) => {
     text-decoration: none;
     background: none;
     border: none;
-    font-size: 0.72rem;
-    font-weight: 700;
+    font-size: 0.68rem;
+    font-weight: 600;
     min-width: 58px;
     padding: 6px 4px;
     cursor: pointer;
+    transition: color 0.15s ease;
   }
 
   .mobile-nav-item.active {
@@ -953,22 +1067,27 @@ watch(() => authStore.token, (newToken) => {
   }
 
   .m-icon {
-    font-size: 1.28rem;
-    line-height: 1;
+    width: 21px;
+    height: 21px;
   }
 
   .mobile-sos-fab {
-    width: 62px;
-    height: 62px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    width: 58px;
+    height: 58px;
     border-radius: 50%;
-    margin-top: -22px;
-    background: linear-gradient(145deg, #f04438, #b42318);
+    margin-top: -20px;
+    background: linear-gradient(145deg, #ef4444, #b91c1c);
     color: #fff;
-    border: 4px solid #0b0e13;
-    font-weight: 900;
-    font-size: 0.96rem;
-    letter-spacing: 0.05em;
-    box-shadow: 0 6px 18px rgba(217, 45, 32, 0.6);
+    border: 4px solid #090c11;
+    font-weight: 700;
+    font-size: 0.64rem;
+    letter-spacing: 0.04em;
+    box-shadow: 0 6px 18px rgba(239, 68, 68, 0.45);
     cursor: pointer;
   }
 
@@ -981,7 +1100,7 @@ watch(() => authStore.token, (newToken) => {
     align-items: flex-end;
     position: fixed;
     inset: 0;
-    background: rgba(5, 7, 10, 0.72);
+    background: rgba(5, 7, 10, 0.78);
     z-index: 1600;
     padding-bottom: calc(66px + env(safe-area-inset-bottom));
   }
@@ -990,8 +1109,8 @@ watch(() => authStore.token, (newToken) => {
     width: 100%;
     border-radius: 18px 18px 0 0;
     padding: 10px 14px 16px 14px;
-    background: #141820;
-    border-top: 1px solid rgba(255, 255, 255, 0.16);
+    background: var(--bg-card);
+    border-top: var(--border-strong);
   }
 
   .sheet-handle-row {
@@ -1016,26 +1135,33 @@ watch(() => authStore.token, (newToken) => {
   .sheet-link {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 13px 14px;
+    gap: 10px;
+    padding: 12px 14px;
     border-radius: 10px;
     background: var(--bg-surface-elevated);
-    color: #fff;
+    color: var(--text-primary);
     text-decoration: none;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    font-size: 0.9rem;
-    font-weight: 700;
+    border: var(--border-glass);
+    font-size: 0.86rem;
+    font-weight: 600;
     cursor: pointer;
+    text-align: left;
   }
 
-.logout-sheet {
-  color: #ff6b6b;
-}
+  .sheet-link svg { flex-shrink: 0; color: var(--text-muted); }
 
-.donate-sheet {
-  color: var(--accent-primary);
-  font-weight: 700;
-}
+  .logout-sheet {
+    color: #f87171;
+  }
+
+  .logout-sheet svg { color: #f87171; }
+
+  .donate-sheet {
+    color: var(--accent-primary);
+    font-weight: 600;
+  }
+
+  .donate-sheet svg { color: var(--accent-primary); }
 
   .notifications-dropdown {
     right: -36px;

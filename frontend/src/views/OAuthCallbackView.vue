@@ -5,6 +5,7 @@ import { useToast } from 'vue-toastification'
 import api from '../services/api'
 import { friendlyApiError } from '../utils/errors'
 import { useAuthStore } from '../stores/auth'
+import { AlertTriangle } from 'lucide-vue-next'
 
 const route = useRoute()
 const router = useRouter()
@@ -81,7 +82,7 @@ onMounted(async () => {
         Проверяем код авторизации и выполняем безопасный вход.
       </p>
       <p v-else class="error-text" data-testid="oauth-error">
-        ⚠️ {{ errorMsg }}
+        <AlertTriangle :size="16" :stroke-width="1.85" /> {{ errorMsg }}
       </p>
       <p v-if="!loading" class="subtitle">Сейчас вернём вас на страницу входа.</p>
       <router-link to="/auth/login" class="btn-primary back-link">Ко входу</router-link>

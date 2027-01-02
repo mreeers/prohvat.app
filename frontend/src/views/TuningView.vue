@@ -4,6 +4,7 @@ import api from '../services/api'
 import { useAuthStore } from '../stores/auth'
 import { useToast } from "vue-toastification"
 import { friendlyApiError } from '../utils/errors'
+import { AlertTriangle, ShoppingCart } from 'lucide-vue-next'
 
 const authStore = useAuthStore()
 const toast = useToast()
@@ -125,13 +126,15 @@ const submitNewPart = async () => {
 
     <div v-if="loading" class="spinner"></div>
     <div v-else-if="loadError" class="no-data error-text">
-      ⚠️ {{ loadError }}
+      <AlertTriangle :size="16" :stroke-width="1.85" /> {{ loadError }}
     </div>
     <div v-else class="parts-grid">
       <div v-for="part in parts" :key="part.id" class="part-card glass-panel">
         <h3>{{ part.partName }}</h3>
         <p v-if="part.vendorCode"><strong>Артикул:</strong> {{ part.vendorCode }}</p>
-        <a v-if="part.marketplaceLink" :href="part.marketplaceLink" target="_blank" rel="noopener noreferrer" class="shop-link">Где купить? 🛒</a>
+        <a v-if="part.marketplaceLink" :href="part.marketplaceLink" target="_blank" rel="noopener noreferrer" class="shop-link">
+          Где купить? <ShoppingCart :size="15" :stroke-width="1.85" />
+        </a>
       </div>
       <div v-if="parts.length === 0" class="no-data">
         В этой категории еще нет добавленных деталей. Станьте первым!
@@ -150,7 +153,8 @@ const submitNewPart = async () => {
 .part-card { padding: 20px; border-radius: 12px; transition: transform 0.2s; display: flex; flex-direction: column; gap: 10px; }
 .part-card:hover { transform: translateY(-3px); }
 .part-card h3 { color: var(--accent-primary); margin: 0; }
-.shop-link { color: var(--accent-primary); text-decoration: none; font-weight: bold; margin-top: auto; display: inline-flex; align-items: center; min-height: 40px; }
+.error-text { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.shop-link { gap: 6px; }
 .shop-link:hover { text-decoration: underline; }
 .no-data { padding: 20px; color: rgba(255,255,255,0.5); text-align: center; grid-column: 1 / -1; }
 .error-text { color: #fda29b; }

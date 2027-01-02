@@ -4,6 +4,7 @@ import api from '../services/api'
 import { useAuthStore } from '../stores/auth'
 import { useToast } from 'vue-toastification'
 import { friendlyApiError } from '../utils/errors'
+import { Heart } from 'lucide-vue-next'
 
 const props = defineProps<{
   targetType: number,
@@ -70,7 +71,9 @@ onMounted(() => {
     @click="toggleLike"
     :title="!authStore.isAuthenticated() ? 'Войдите, чтобы поставить лайк' : ''"
   >
-    <span class="heart">❤️</span>
+    <span class="heart">
+      <Heart :size="17" :stroke-width="1.85" :fill="isLiked ? 'currentColor' : 'none'" />
+    </span>
     <span class="count">{{ likesCount }}</span>
   </button>
 </template>
@@ -106,13 +109,16 @@ onMounted(() => {
 }
 
 .heart {
-  font-size: 1.1em;
+  display: inline-flex;
+  align-items: center;
+  line-height: 0;
   filter: grayscale(100%) opacity(0.7);
-  transition: filter 0.2s;
+  transition: filter 0.2s, color 0.2s;
 }
 
 .like-btn.liked .heart {
-  filter: grayscale(0%) opacity(1);
+  filter: none;
+  color: #ef4444;
 }
 
 .count {

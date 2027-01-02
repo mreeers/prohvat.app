@@ -4,6 +4,7 @@ import api from '../services/api'
 import { useRouter } from 'vue-router'
 import { resolveMediaUrl } from '../config/env'
 import { friendlyApiError } from '../utils/errors'
+import { Bike, Map as MapIcon, AlertTriangle, Zap } from 'lucide-vue-next'
 
 const router = useRouter()
 const vehicles = ref<any[]>([])
@@ -43,7 +44,7 @@ onMounted(() => {
   <div class="garage-container">
     <div class="garage-header">
       <div>
-        <h2>🏍️ Мой гараж</h2>
+        <h2><Bike :size="22" :stroke-width="1.85" /> Мой гараж</h2>
         <p class="garage-subtitle">Бортжурналы, тюнинг и история обслуживания техники</p>
       </div>
       <button class="btn-add-vehicle" @click="router.push('/garage/new')">+ Добавить технику</button>
@@ -52,7 +53,7 @@ onMounted(() => {
     <div v-if="loading" class="loading-state">Загрузка гаража...</div>
 
     <div v-else-if="loadError" class="empty-garage glass-panel">
-      <div class="empty-icon">⚠️</div>
+      <div class="empty-icon"><AlertTriangle :size="38" :stroke-width="1.6" /></div>
       <h3>Не удалось загрузить гараж</h3>
       <p>{{ loadError }}</p>
       <div class="empty-actions">
@@ -61,12 +62,14 @@ onMounted(() => {
     </div>
 
     <div v-else-if="vehicles.length === 0" class="empty-garage glass-panel">
-      <div class="empty-icon">🏍️</div>
+      <div class="empty-icon"><Bike :size="38" :stroke-width="1.6" /></div>
       <h3>В гараже пока нет техники</h3>
       <p>Добавьте свой мотоцикл, снегоход или квадроцикл — и ведите бортжурнал с историей пробега и ТО.</p>
       <div class="empty-actions">
         <button class="btn-primary" @click="router.push('/garage/new')">+ Добавить технику</button>
-        <router-link to="/" class="btn-secondary">🗺️ Открыть карту и найти компанию</router-link>
+        <router-link to="/" class="btn-secondary">
+          <MapIcon :size="16" :stroke-width="1.85" /> Открыть карту и найти компанию
+        </router-link>
       </div>
     </div>
 
@@ -84,7 +87,7 @@ onMounted(() => {
             :alt="`${vehicle.brand} ${vehicle.model}`"
             class="card-img"
           />
-          <div v-else class="card-img-placeholder">🏍️</div>
+          <div v-else class="card-img-placeholder"><Bike :size="34" :stroke-width="1.6" /></div>
           <span class="card-category-badge">{{ vehicle.categoryName }}</span>
         </div>
 
@@ -104,7 +107,7 @@ onMounted(() => {
               :key="i"
               class="tuning-badge"
             >
-              ⚡ {{ spec }}
+              <Zap :size="13" :stroke-width="1.85" /> {{ spec }}
             </span>
           </div>
         </div>
@@ -136,6 +139,9 @@ onMounted(() => {
 }
 
 .garage-header h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
   font-size: 1.4rem;
   margin: 0;
   color: #fff;
@@ -354,7 +360,28 @@ onMounted(() => {
   .garage-container {
     padding: 10px 10px 20px;
   }
-  .btn-add-vehicle, .btn-primary, .btn-secondary { min-height: 44px; }
+  .card-img-placeholder,
+.empty-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+}
+
+.vehicle-card .btn-secondary,
+.empty-garage .btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.tuning-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-add-vehicle, .btn-primary, .btn-secondary { min-height: 44px; }
   .vehicle-grid {
     grid-template-columns: 1fr;
   }

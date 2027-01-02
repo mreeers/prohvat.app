@@ -5,6 +5,7 @@ import { useAuthStore } from '../stores/auth'
 import { resolveMediaUrl } from '../config/env'
 import { friendlyApiError } from '../utils/errors'
 import { useToast } from 'vue-toastification'
+import { Users, Map as MapIcon, AlertTriangle, Handshake, Check } from 'lucide-vue-next'
 
 const authStore = useAuthStore()
 const toast = useToast()
@@ -75,10 +76,12 @@ onMounted(fetchFriends)
   <div class="friends-page">
     <div class="friends-header glass-panel">
       <div>
-        <h2>👥 Друзья и заявки</h2>
+        <h2><Users :size="22" :stroke-width="1.85" /> Друзья и заявки</h2>
         <p class="friends-subtitle">Райдеры, с которыми ты уже катаешься</p>
       </div>
-      <router-link to="/" class="btn-primary friends-map-btn">🗺️ На карту</router-link>
+      <router-link to="/" class="btn-primary friends-map-btn">
+        <MapIcon :size="16" :stroke-width="1.85" /> На карту
+      </router-link>
     </div>
 
     <div class="friends-card glass-panel">
@@ -94,7 +97,7 @@ onMounted(fetchFriends)
       <div v-if="loading" class="loading-state">Загрузка списка...</div>
 
       <div v-else-if="loadError" class="empty-state">
-        <div class="empty-icon">⚠️</div>
+        <div class="empty-icon"><AlertTriangle :size="36" :stroke-width="1.6" /></div>
         <h3>Не удалось загрузить друзей</h3>
         <p>{{ loadError }}</p>
         <div class="empty-actions">
@@ -103,13 +106,15 @@ onMounted(fetchFriends)
       </div>
 
       <div v-else-if="filteredFriends.length === 0" class="empty-state">
-        <div class="empty-icon">🤝</div>
+        <div class="empty-icon"><Handshake :size="36" :stroke-width="1.6" /></div>
         <h3>{{ activeTab === 'requests' ? 'Входящих заявок нет' : 'Пока нет друзей' }}</h3>
         <p>
           Самое простое — открыть карту и найти компанию на покатушку рядом с тобой.
         </p>
         <div class="empty-actions">
-          <router-link to="/" class="btn-primary">🗺️ Открыть карту и найти компанию</router-link>
+          <router-link to="/" class="btn-primary">
+            <MapIcon :size="16" :stroke-width="1.85" /> Открыть карту и найти компанию
+          </router-link>
           <router-link v-if="authStore.user?.username" :to="`/profile/${authStore.user.username}`" class="btn-secondary">
             Профиль
           </router-link>
@@ -137,8 +142,8 @@ onMounted(fetchFriends)
           <span class="status-badge" v-else-if="friend.status === 0">
             Исходящая заявка
           </span>
-          <span class="status-badge accepted" v-else>
-            ✓ В друзьях
+          <span class="status-badge accepted">
+            <Check :size="13" :stroke-width="1.85" /> В друзьях
           </span>
         </div>
       </div>
@@ -166,8 +171,26 @@ onMounted(fetchFriends)
 }
 
 .friends-header h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
   margin: 0 0 4px;
   font-size: 1.35rem;
+}
+
+.friends-map-btn,
+.friends-page .btn-primary,
+.friends-page .status-badge.accepted {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.friends-header .empty-icon,
+.empty-state .empty-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .friends-subtitle {

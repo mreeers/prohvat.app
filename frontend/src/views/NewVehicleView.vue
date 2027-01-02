@@ -6,6 +6,7 @@ import { useAuthStore } from '../stores/auth'
 import TuningConfigEditor from '../components/TuningConfigEditor.vue'
 import { compressImageFile } from '../utils/image'
 import { friendlyApiError } from '../utils/errors'
+import { Paperclip, AlertTriangle } from 'lucide-vue-next'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -139,7 +140,9 @@ const submit = async () => {
       <div class="form-group">
         <label>Фотография техники</label>
         <input type="file" accept="image/*" @change="handleFileChange" class="file-input" />
-        <span v-if="selectedFile" class="file-hint">📎 {{ selectedFile.name }}</span>
+        <span v-if="selectedFile" class="file-hint">
+          <Paperclip :size="14" :stroke-width="1.85" /> {{ selectedFile.name }}
+        </span>
       </div>
 
       <TuningConfigEditor
@@ -149,7 +152,9 @@ const submit = async () => {
         @configUpdated="(json: string) => { technicalConfigJson = json }"
       />
 
-      <div v-if="errorMsg" class="form-error">⚠️ {{ errorMsg }}</div>
+      <div v-if="errorMsg" class="form-error">
+        <AlertTriangle :size="15" :stroke-width="1.85" /> {{ errorMsg }}
+      </div>
 
       <button type="submit" class="btn-primary save-btn" :disabled="submitting || categoriesLoading">
         {{ submitting ? 'Сохраняем...' : 'Сохранить технику' }}

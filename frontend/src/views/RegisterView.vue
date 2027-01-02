@@ -6,6 +6,7 @@ import api from '../services/api'
 import TelegramLoginButton from '../components/TelegramLoginButton.vue'
 import OAuthButtons from '../components/OAuthButtons.vue'
 import { friendlyApiError } from '../utils/errors'
+import { AlertTriangle } from 'lucide-vue-next'
 
 const name = ref('')
 const email = ref('')
@@ -65,7 +66,9 @@ const register = async () => {
           <input type="password" v-model="password" class="input-glass" required minlength="4" placeholder="••••••••" autocomplete="new-password" />
         </div>
 
-        <div v-if="errorMsg" class="error">⚠️ {{ errorMsg }}</div>
+        <div v-if="errorMsg" class="error">
+          <AlertTriangle :size="15" :stroke-width="1.85" /> {{ errorMsg }}
+        </div>
 
         <button type="submit" class="btn-primary full-width" :disabled="loading">
           {{ loading ? 'Создаём аккаунт...' : 'Зарегистрироваться' }}

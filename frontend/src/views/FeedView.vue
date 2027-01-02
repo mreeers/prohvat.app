@@ -9,6 +9,27 @@ import { compressImageFile } from '../utils/image'
 import { resolveMediaUrl } from '../config/env'
 import { friendlyApiError } from '../utils/errors'
 import { complexityLabel, complexityKey, formatDateTimeRu } from '../utils/format'
+import {
+  Newspaper,
+  Users,
+  MapPin,
+  Sun,
+  Snowflake,
+  Bike,
+  Flag,
+  PenLine,
+  Paperclip,
+  Wrench,
+  ExternalLink,
+  Check,
+  LogIn,
+  Heart,
+  MessageCircle,
+  Send,
+  X,
+  Play,
+  Map as MapIcon
+} from 'lucide-vue-next'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -334,14 +355,17 @@ watch(selectedSeason, () => {
           :class="{ active: activeTab === 'all' }" 
           @click="activeTab = 'all'"
         >
-          📰 Все записи
+          <Newspaper :size="16" :stroke-width="1.85" />
+          <span>Все записи</span>
         </button>
         <button 
+          v-if="authStore.isAuthenticated()"
           class="feed-tab" 
           :class="{ active: activeTab === 'friends' }" 
           @click="activeTab = 'friends'"
         >
-          👥 Новости друзей
+          <Users :size="16" :stroke-width="1.85" />
+          <span>Новости друзей</span>
         </button>
       </div>
 
@@ -359,14 +383,16 @@ watch(selectedSeason, () => {
           :class="{ active: selectedSeason === 1 }" 
           @click="selectedSeason = 1"
         >
-          ☀️ Лето (Эндуро)
+          <Sun :size="15" :stroke-width="1.85" />
+          Лето (Эндуро)
         </button>
         <button 
           class="season-btn winter" 
           :class="{ active: selectedSeason === 2 }" 
           @click="selectedSeason = 2"
         >
-          ❄️ Зима (Дрифт / Снегоходы)
+          <Snowflake :size="15" :stroke-width="1.85" />
+          Зима (Дрифт / Снегоходы)
         </button>
       </div>
     </div>
@@ -375,13 +401,14 @@ watch(selectedSeason, () => {
     <div v-if="authStore.isAuthenticated()" class="quick-post-card glass-panel">
       <div class="quick-post-header" @click="showPostForm = !showPostForm">
         <div class="user-avatar-sm">
-          <span class="avatar-placeholder">🏍️</span>
+          <Bike :size="18" :stroke-width="1.85" />
         </div>
         <div class="fake-input">
           {{ showPostForm ? 'Новая запись в бортжурнал техники' : 'Что нового в гараже или на треке? Поделиться...' }}
         </div>
-        <button class="expand-btn">
-          {{ showPostForm ? '✕' : '✏️' }}
+        <button class="expand-btn" :aria-label="showPostForm ? 'Закрыть форму' : 'Новая запись'">
+          <X v-if="showPostForm" :size="18" :stroke-width="1.85" />
+          <PenLine v-else :size="18" :stroke-width="1.85" />
         </button>
       </div>
 
@@ -449,7 +476,7 @@ watch(selectedSeason, () => {
               class="input-text"
               @change="handlePostImageChange"
             />
-            <span v-if="selectedPostImage" class="file-hint">📎 {{ selectedPostImage.name }}</span>
+            <span v-if="selectedPostImage" class="file-hint"><Paperclip :size="14" :stroke-width="1.85" /> {{ selectedPostImage.name }}</span>
           </div>
 
           <div class="form-actions">
@@ -473,7 +500,7 @@ watch(selectedSeason, () => {
     </div>
 
     <div v-else-if="feedItems.length === 0" class="empty-feed glass-panel">
-      <div class="empty-icon">🏁</div>
+      <div class="empty-icon"><Flag :size="34" :stroke-width="1.85" /></div>
       <h3>В ленте пока пусто</h3>
       <p v-if="activeTab === 'friends'">
         У ваших друзей пока нет опубликованных записей. Добавьте больше райдеров в друзья в разделе 
@@ -484,10 +511,10 @@ watch(selectedSeason, () => {
       </p>
       <div class="empty-actions">
         <button type="button" class="feed-cta-primary" @click="router.push('/')">
-          🗺️ Открыть карту и найти компанию
+          <MapIcon :size="17" :stroke-width="1.85" /> Открыть карту и найти компанию
         </button>
         <router-link v-if="activeTab === 'friends'" to="/friends" class="feed-cta-secondary">
-          👥 Найти друзей
+          <Users :size="17" :stroke-width="1.85" /> Найти друзей
         </router-link>
         <button
           v-else-if="authStore.isAuthenticated()"
@@ -495,7 +522,7 @@ watch(selectedSeason, () => {
           class="feed-cta-secondary"
           @click="showPostForm = true"
         >
-          📝 Поделиться своей покатушкой
+          <PenLine :size="17" :stroke-width="1.85" /> Поделиться своей покатушкой
         </button>
       </div>
     </div>
@@ -543,16 +570,15 @@ watch(selectedSeason, () => {
           <!-- Vehicle / Type Badge -->
           <div class="post-type-badge">
             <span v-if="item.type === 'vehicle_log'" class="vehicle-badge">
-              <span class="badge-icon">
-                {{ item.season === 2 ? '❄️' : '🏍️' }}
-              </span>
+              <Snowflake v-if="item.season === 2" :size="14" :stroke-width="1.85" />
+              <Bike v-else :size="14" :stroke-width="1.85" />
               {{ item.vehicleBrand }} {{ item.vehicleModel }}
               <span v-if="item.metricsValue" class="metrics-pill">
                 • {{ item.metricsValue }} {{ item.metricUnit }}
               </span>
             </span>
             <span v-else class="ride-badge">
-              📍 Покатушка <span v-if="item.cityName">• {{ item.cityName }}</span>
+              <MapPin :size="14" :stroke-width="1.85" /> Покатушка <span v-if="item.cityName">• {{ item.cityName }}</span>
             </span>
           </div>
         </div>
@@ -564,7 +590,7 @@ watch(selectedSeason, () => {
 
           <!-- Part Reviews (PRD 2.0 Tuning Tags) -->
           <div v-if="item.partReviews && item.partReviews.length > 0" class="tuning-parts-block">
-            <span class="parts-label">🔧 Установленный тюнинг:</span>
+            <span class="parts-label"><Wrench :size="14" :stroke-width="1.85" /> Установленный тюнинг:</span>
             <div class="parts-chips">
               <span 
                 v-for="pr in item.partReviews" 
@@ -579,7 +605,7 @@ watch(selectedSeason, () => {
                   target="_blank" 
                   class="part-link"
                 >
-                  🔗 Магазин
+                  <ExternalLink :size="13" :stroke-width="1.85" /> Магазин
                 </a>
               </span>
             </div>
@@ -621,7 +647,7 @@ watch(selectedSeason, () => {
                 @click="playingVideos[videoKey(item, vIdx)] = true"
               >
                 <img v-if="getVideoPoster(vid)" :src="getVideoPoster(vid)" :alt="item.title" loading="lazy" />
-                <span class="video-play-badge">▶</span>
+                <span class="video-play-badge"><Play :size="22" :stroke-width="1.85" fill="currentColor" /></span>
                 <span class="video-facade-label">Смотреть видео</span>
               </button>
             </template>
@@ -652,14 +678,14 @@ watch(selectedSeason, () => {
                 class="btn-view-route" 
                 @click="selectedRide = item"
               >
-                🗺️ Маршрут и GPX-трек
+                <MapIcon :size="16" :stroke-width="1.85" /> Маршрут и GPX-трек
               </button>
               <template v-if="item.isJoined">
-                <span class="already-joined-badge">✅ Вы участник</span>
+                <span class="already-joined-badge"><Check :size="15" :stroke-width="1.85" /> Вы участник</span>
               </template>
               <template v-else-if="!authStore.isAuthenticated()">
                 <router-link :to="{ path: '/auth/login', query: { redirect: '/feed' } }" class="btn-join-ride btn-login-join">
-                  🏍️ Войти, чтобы присоединиться
+                  <LogIn :size="15" :stroke-width="1.85" /> Войти, чтобы присоединиться
                 </router-link>
               </template>
               <button
@@ -668,9 +694,10 @@ watch(selectedSeason, () => {
                 :disabled="joiningIds[item.targetId]"
                 @click="joinRide(item)"
               >
-                {{ joiningIds[item.targetId] ? 'Присоединяем...' : '🏍️ Присоединиться' }}
+                <Bike v-if="!joiningIds[item.targetId]" :size="15" :stroke-width="1.85" />
+                {{ joiningIds[item.targetId] ? 'Присоединяем...' : 'Присоединиться' }}
               </button>
-              <span v-else class="already-joined-badge">✅ Ваша покатушка</span>
+              <span v-else class="already-joined-badge"><Check :size="15" :stroke-width="1.85" /> Ваша покатушка</span>
             </div>
           </div>
         </div>
@@ -683,7 +710,7 @@ watch(selectedSeason, () => {
             :disabled="likeInFlight[item.targetId]"
             @click="toggleLike(item)"
           >
-            <span class="btn-icon">{{ item.isLikedByCurrentUser ? '❤️' : '🤍' }}</span>
+            <Heart :size="17" :stroke-width="1.85" :fill="item.isLikedByCurrentUser ? 'currentColor' : 'none'" />
             <span class="btn-count">{{ item.likesCount || 0 }}</span>
           </button>
 
@@ -692,7 +719,7 @@ watch(selectedSeason, () => {
             :class="{ active: commentsState[item.targetId] }"
             @click="toggleComments(item)"
           >
-            <span class="btn-icon">💬</span>
+            <MessageCircle :size="17" :stroke-width="1.85" />
             <span class="btn-count">{{ item.commentsCount || 0 }}</span>
           </button>
         </div>
@@ -744,6 +771,7 @@ watch(selectedSeason, () => {
                 :disabled="!commentsState[item.targetId].newText.trim() || commentsState[item.targetId].sending"
                 @click="addComment(item)"
               >
+                <Send v-if="!commentsState[item.targetId].sending" :size="15" :stroke-width="1.85" />
                 {{ commentsState[item.targetId].sending ? 'Отправка...' : 'Отправить' }}
               </button>
             </div>
@@ -759,7 +787,7 @@ watch(selectedSeason, () => {
     <div v-if="previewImage" class="lightbox-overlay" @click.self="previewImage = null">
       <div class="lightbox-modal">
         <img :src="previewImage" alt="Фото из записи" />
-        <button class="lightbox-close" aria-label="Закрыть фото" @click="previewImage = null">✕</button>
+        <button class="lightbox-close" aria-label="Закрыть фото" @click="previewImage = null"><X :size="20" :stroke-width="1.85" /></button>
       </div>
     </div>
 
@@ -776,9 +804,9 @@ watch(selectedSeason, () => {
 <style scoped>
 .btn-view-route {
   padding: 8px 14px;
-  background: rgba(255, 107, 0, 0.15);
-  border: 1px solid rgba(255, 107, 0, 0.4);
-  color: #ff8c42;
+  background: color-mix(in srgb, var(--accent-primary) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent);
+  color: var(--accent-primary);
   border-radius: 8px;
   font-weight: 600;
   font-size: 0.88rem;
@@ -867,30 +895,46 @@ watch(selectedSeason, () => {
 
 /* Top Navigation Bar */
 .feed-nav-bar {
-  padding: 12px 16px;
+  padding: 10px 12px;
   margin-bottom: 16px;
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-start;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
+  flex-wrap: nowrap;
+  gap: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+
+.feed-nav-bar::-webkit-scrollbar { display: none; }
 
 .feed-tabs {
   display: flex;
-  gap: 8px;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .feed-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   background: transparent;
-  border: none;
-  color: rgba(255, 255, 255, 0.65);
-  padding: 8px 16px;
-  border-radius: 8px;
-  font-size: 0.95rem;
+  border: 1px solid transparent;
+  color: var(--text-muted);
+  padding: 8px 12px;
+  border-radius: 9px;
+  font-size: 0.86rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s ease;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.feed-tab.active {
+  color: var(--text-primary);
+  background: var(--bg-surface-elevated);
+  border-color: var(--border-glass);
 }
 
 .feed-tab:hover {
@@ -899,9 +943,9 @@ watch(selectedSeason, () => {
 }
 
 .feed-tab.active {
-  background: rgba(255, 77, 0, 0.15);
-  color: #ff5722;
-  border: 1px solid rgba(255, 77, 0, 0.3);
+  background: color-mix(in srgb, var(--accent-primary) 15%, transparent);
+  color: var(--accent-primary);
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 30%, transparent);
 }
 
 .season-filters {
@@ -1020,7 +1064,7 @@ watch(selectedSeason, () => {
 }
 
 .input-text:focus, .input-select:focus, .input-textarea:focus {
-  border-color: #ff5722;
+  border-color: var(--accent-primary);
 }
 
 .form-actions {
@@ -1040,9 +1084,9 @@ watch(selectedSeason, () => {
 }
 
 .btn-submit {
-  background: #ff5722;
+  background: var(--accent-primary);
   border: none;
-  color: #fff;
+  color: #11151d;
   padding: 8px 20px;
   border-radius: 6px;
   font-weight: 600;
@@ -1063,9 +1107,11 @@ watch(selectedSeason, () => {
 }
 
 .feed-card {
-  padding: 16px;
-  border-radius: 12px;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  padding: 18px;
+  border-radius: 14px;
+  background: var(--bg-card);
+  border: var(--border-glass);
+  box-shadow: none;
 }
 
 .feed-card:hover {
@@ -1076,8 +1122,8 @@ watch(selectedSeason, () => {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 14px;
+  gap: 10px;
+  margin-bottom: 12px;
 }
 
 .author-left {
@@ -1087,15 +1133,17 @@ watch(selectedSeason, () => {
 }
 
 .author-avatar {
-  width: 44px;
-  height: 44px;
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
   border-radius: 50%;
   object-fit: cover;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .avatar-fallback {
-  background: #ff5722;
+  background: var(--accent-primary);
   color: #fff;
   display: flex;
   align-items: center;
@@ -1140,23 +1188,23 @@ watch(selectedSeason, () => {
   font-size: 0.82rem;
 }
 
-.vehicle-badge {
-  background: rgba(255, 255, 255, 0.07);
-  padding: 4px 10px;
-  border-radius: 16px;
-  color: #ffa726;
-  font-weight: 500;
-  border: 1px solid rgba(255, 167, 38, 0.2);
+.vehicle-badge,
+.ride-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  border: 1px solid var(--border-glass);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  white-space: nowrap;
 }
 
-.ride-badge {
-  background: rgba(0, 200, 83, 0.1);
-  padding: 4px 10px;
-  border-radius: 16px;
-  color: #00e676;
-  font-weight: 500;
-  border: 1px solid rgba(0, 230, 118, 0.2);
-}
+.vehicle-badge svg { color: var(--accent-primary); }
+.ride-badge svg { color: #10b981; }
 
 .metrics-pill {
   color: rgba(255, 255, 255, 0.6);
@@ -1275,11 +1323,11 @@ watch(selectedSeason, () => {
 
 /* Ride Details */
 .ride-details-box {
-  background: rgba(0, 0, 0, 0.3);
-  border: 1px solid rgba(0, 230, 118, 0.2);
-  border-radius: 8px;
-  padding: 12px 16px;
-  margin-bottom: 14px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
 }
 
 .ride-info-grid {
@@ -1473,13 +1521,13 @@ watch(selectedSeason, () => {
 }
 
 .comment-input:focus {
-  border-color: #ff5722;
+  border-color: var(--accent-primary);
 }
 
 .btn-send-comment {
-  background: #ff5722;
+  background: var(--accent-primary);
   border: none;
-  color: #fff;
+  color: #11151d;
   border-radius: 20px;
   padding: 8px 16px;
   font-size: 0.84rem;
@@ -1558,7 +1606,7 @@ watch(selectedSeason, () => {
   width: 36px;
   height: 36px;
   border: 3px solid rgba(255, 255, 255, 0.1);
-  border-top-color: #ff5722;
+  border-top-color: var(--accent-primary);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
   margin: 0 auto 12px;
@@ -1613,17 +1661,22 @@ watch(selectedSeason, () => {
   }
 
   .feed-nav-bar {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
-    padding: 10px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 8px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   .feed-tabs,
   .season-filters {
     flex-wrap: nowrap;
-    overflow-x: auto;
-    max-width: 100%;
+    flex-shrink: 0;
+    max-width: none;
+    overflow: visible;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
   }
@@ -1644,14 +1697,19 @@ watch(selectedSeason, () => {
     gap: 8px;
   }
 
-  .feed-media,
-  .feed-image,
-  .feed-video,
-  .feed-card img,
-  .feed-card video {
-    width: 100% !important;
-    max-width: 100% !important;
+  .media-gallery img,
+  .video-facade img {
+    width: 100%;
     height: auto;
+  }
+
+  .author-avatar {
+    width: 42px;
+    height: 42px;
+    min-width: 42px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
   }
 
   .empty-actions {

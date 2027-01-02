@@ -16,6 +16,25 @@ import { buildOfflineSosSms, getBestPosition } from '../services/native'
 import { isTelegramMiniApp, linkCurrentAccountToTelegram } from '../services/telegram'
 import { friendlyApiError } from '../utils/errors'
 import { useToast } from 'vue-toastification'
+import {
+  Settings,
+  MapPin,
+  Handshake,
+  Home,
+  KeyRound,
+  Link2,
+  Send,
+  AlertTriangle,
+  Server,
+  Smartphone,
+  Heart,
+  Check,
+  Mail,
+  MessageCircle,
+  Search,
+  CreditCard,
+  MessageSquare
+} from 'lucide-vue-next'
 
 const toast = useToast()
 const authStore = useAuthStore()
@@ -100,12 +119,12 @@ const authLinkMsg = ref('')
 const authLinkError = ref('')
 
 const authMethodCatalog = [
-  { id: 'email', label: 'Email и пароль', icon: '📧' },
-  { id: 'telegram', label: 'Telegram', icon: '✈️' },
-  { id: 'vk', label: 'VK ID', icon: '🟦' },
-  { id: 'yandex', label: 'Яндекс ID', icon: '🔴' },
-  { id: 'sber', label: 'Сбер ID', icon: '🟢' },
-  { id: 'max', label: 'MAX', icon: '🟣' },
+  { id: 'email', label: 'Email и пароль', icon: Mail },
+  { id: 'telegram', label: 'Telegram', icon: Send },
+  { id: 'vk', label: 'VK ID', icon: MessageCircle },
+  { id: 'yandex', label: 'Яндекс ID', icon: Search },
+  { id: 'sber', label: 'Сбер ID', icon: CreditCard },
+  { id: 'max', label: 'MAX', icon: MessageSquare },
 ]
 
 const linkedProviderMap = computed(() => {
@@ -454,22 +473,22 @@ const saveConnectionSettings = () => {
 <template>
   <div class="settings-page">
     <div class="settings-card glass-panel">
-      <h2>⚙️ Настройки</h2>
+      <h2><Settings :size="22" :stroke-width="1.85" /> Настройки</h2>
       <p class="subtitle">Платформа: <strong>{{ platformLabel }}</strong></p>
     </div>
 
     <div class="settings-card glass-panel">
-      <h3>📍 Приватность и геолокация</h3>
+      <h3><MapPin :size="18" :stroke-width="1.85" /> Приватность и геолокация</h3>
       <label class="toggle-row">
         <span>Показывать меня на карте райдеров</span>
         <input type="checkbox" v-model="isVisibleOnMap" :disabled="visibilitySaving" @change="toggleMapVisibility" />
       </label>
       <p v-if="visibilitySaving" class="hint">Сохранение...</p>
-      <p v-if="visibilitySaved" class="ok-text">✓ Сохранено</p>
+      <p v-if="visibilitySaved" class="ok-text"><Check :size="14" :stroke-width="1.85" /> Сохранено</p>
     </div>
 
     <div class="settings-card glass-panel">
-      <h3>🤝 Ищу компанию на покатушку</h3>
+      <h3><Handshake :size="18" :stroke-width="1.85" /> Ищу компанию на покатушку</h3>
       <label class="toggle-row">
         <span>Показывать на карте, что ищу компанию (4 часа)</span>
         <input type="checkbox" v-model="isLookingForCompany" />
@@ -485,12 +504,12 @@ const saveConnectionSettings = () => {
         <button class="btn-primary" :disabled="companySaving" @click="saveLookingForCompany">
           {{ companySaving ? 'Сохранение...' : 'Обновить статус' }}
         </button>
-        <span v-if="companySaved" class="ok-text">✓ Статус обновлён</span>
+        <span v-if="companySaved" class="ok-text"><Check :size="14" :stroke-width="1.85" /> Статус обновлён</span>
       </div>
     </div>
 
     <div class="settings-card glass-panel">
-      <h3>🏠 Приватная домашняя зона</h3>
+      <h3><Home :size="18" :stroke-width="1.85" /> Приватная домашняя зона</h3>
       <p class="hint">
         Защищает гараж от угона: на карте точные координаты дома смещаются на границу радиуса,
         а начало и конец GPX-треков рядом с домом автоматически обрезаются.
@@ -513,7 +532,8 @@ const saveConnectionSettings = () => {
         </p>
         <div class="actions">
           <button class="btn-primary" :disabled="privacyCoordsLoading" @click="useCurrentGpsForPrivacy">
-            {{ privacyCoordsLoading ? 'Определяем...' : '📍 Использовать текущее GPS-местоположение' }}
+            <MapPin :size="15" :stroke-width="1.85" />
+            {{ privacyCoordsLoading ? 'Определяем...' : 'Использовать текущее GPS-местоположение' }}
           </button>
         </div>
       </template>
@@ -521,13 +541,13 @@ const saveConnectionSettings = () => {
         <button class="btn-primary" :disabled="privacySaving" @click="savePrivacyZone">
           {{ privacySaving ? 'Сохранение...' : 'Сохранить домашнюю зону' }}
         </button>
-        <span v-if="privacyMsg" class="ok-text">✓ {{ privacyMsg }}</span>
-        <span v-if="privacyError" class="err-text">⚠️ {{ privacyError }}</span>
+        <span v-if="privacyMsg" class="ok-text"><Check :size="14" :stroke-width="1.85" /> {{ privacyMsg }}</span>
+        <span v-if="privacyError" class="err-text"><AlertTriangle :size="14" :stroke-width="1.85" /> {{ privacyError }}</span>
       </div>
     </div>
 
     <div class="settings-card glass-panel">
-      <h3>🔑 Сменить пароль</h3>
+      <h3><KeyRound :size="18" :stroke-width="1.85" /> Сменить пароль</h3>
       <label class="field-label" for="current-password">Текущий пароль</label>
       <input
         id="current-password"
@@ -561,13 +581,13 @@ const saveConnectionSettings = () => {
         <button class="btn-primary" :disabled="passwordSaving || !currentPassword || newPassword.length < 6" @click="changePassword">
           {{ passwordSaving ? 'Сохраняем...' : 'Сменить пароль' }}
         </button>
-        <span v-if="passwordMsg" class="ok-text">✓ {{ passwordMsg }}</span>
-        <span v-if="passwordError" class="err-text">⚠️ {{ passwordError }}</span>
+        <span v-if="passwordMsg" class="ok-text"><Check :size="14" :stroke-width="1.85" /> {{ passwordMsg }}</span>
+        <span v-if="passwordError" class="err-text"><AlertTriangle :size="14" :stroke-width="1.85" /> {{ passwordError }}</span>
       </div>
     </div>
 
     <div class="settings-card glass-panel">
-      <h3>🔗 Способы входа и привязка аккаунтов</h3>
+      <h3><Link2 :size="18" :stroke-width="1.85" /> Способы входа и привязка аккаунтов</h3>
       <p class="hint">
         Привяжите несколько сервисов к одному профилю — так проще входить и не потерять гараж, друзей и треки.
       </p>
@@ -579,7 +599,9 @@ const saveConnectionSettings = () => {
           :data-provider="method.id"
         >
           <div class="linked-provider-info">
-            <span class="linked-provider-icon">{{ method.icon }}</span>
+            <span class="linked-provider-icon">
+              <component :is="method.icon" :size="18" :stroke-width="1.85" />
+            </span>
             <div class="linked-provider-text">
               <strong>{{ method.label }}</strong>
               <span v-if="linkedMethodSubtitle(method.id)" class="linked-provider-subtitle">
@@ -626,13 +648,13 @@ const saveConnectionSettings = () => {
         Если у аккаунта нет пароля, последний способ входа отвязать нельзя — сначала установите пароль.
       </p>
       <div v-if="authLinkMsg || authLinkError" class="actions">
-        <span v-if="authLinkMsg" class="ok-text">✓ {{ authLinkMsg }}</span>
-        <span v-if="authLinkError" class="err-text">⚠️ {{ authLinkError }}</span>
+        <span v-if="authLinkMsg" class="ok-text"><Check :size="14" :stroke-width="1.85" /> {{ authLinkMsg }}</span>
+        <span v-if="authLinkError" class="err-text"><AlertTriangle :size="14" :stroke-width="1.85" /> {{ authLinkError }}</span>
       </div>
     </div>
 
     <div class="settings-card glass-panel">
-      <h3>✈️ Telegram Mini App и уведомления бота</h3>
+      <h3><Send :size="18" :stroke-width="1.85" /> Telegram Mini App и уведомления бота</h3>
       <p class="hint">
         Статус бота:
         <strong>{{ tgEnabled ? (tgBotUsername ? `@${tgBotUsername}` : 'Подключён') : 'Бот пока не подключён' }}</strong>
@@ -658,13 +680,13 @@ const saveConnectionSettings = () => {
         >
           Открыть бота →
         </a>
-        <span v-if="tgStatusMsg" class="ok-text">✓ {{ tgStatusMsg }}</span>
-        <span v-if="tgErrorMsg" class="err-text">⚠️ {{ tgErrorMsg }}</span>
+        <span v-if="tgStatusMsg" class="ok-text"><Check :size="14" :stroke-width="1.85" /> {{ tgStatusMsg }}</span>
+        <span v-if="tgErrorMsg" class="err-text"><AlertTriangle :size="14" :stroke-width="1.85" /> {{ tgErrorMsg }}</span>
       </div>
     </div>
 
     <div class="settings-card glass-panel">
-      <h3>🚨 Экстренная связь (Офлайн SOS SMS)</h3>
+      <h3><AlertTriangle :size="18" :stroke-width="1.85" /> Экстренная связь (Офлайн SOS SMS)</h3>
       <label class="field-label">Номер SMS-шлюза SOS</label>
       <input v-model="sosPhone" class="input-glass" placeholder="+79000000000" />
       <p class="hint">Формат офлайн-SMS:</p>
@@ -672,30 +694,32 @@ const saveConnectionSettings = () => {
     </div>
 
     <div class="settings-card glass-panel">
-      <h3>📡 Подключение к серверу API (Capacitor / Mobile)</h3>
+      <h3><Server :size="18" :stroke-width="1.85" /> Подключение к серверу API (Capacitor / Mobile)</h3>
       <label class="field-label">Адрес сервера (оставьте пустым на вебе)</label>
       <input v-model="serverUrl" class="input-glass" placeholder="http://192.168.1.197:8080" />
       <p class="hint">На мобильных устройствах запросы /api, /hubs и /s3 идут на этот адрес.</p>
       <div class="actions">
         <button class="btn-primary" @click="saveConnectionSettings">Сохранить настройки</button>
-        <span v-if="savedMsg" class="ok-text">✓ {{ savedMsg }}</span>
+        <span v-if="savedMsg" class="ok-text"><Check :size="14" :stroke-width="1.85" /> {{ savedMsg }}</span>
       </div>
     </div>
 
     <div class="settings-card glass-panel">
-      <h3>📲 Приложение и документы</h3>
+      <h3><Smartphone :size="18" :stroke-width="1.85" /> Приложение и документы</h3>
       <p class="hint">
         Офлайн-SMS SOS, карта, Live Tracking и бортжурнал — в мобильном приложении для Android
         или в Telegram Mini App. Всё 100% бесплатно, без подписок и рекламы.
       </p>
       <div class="actions">
-        <router-link to="/download" class="btn-primary doc-link">📲 Скачать приложение</router-link>
+        <router-link to="/download" class="btn-primary doc-link">
+          <Smartphone :size="15" :stroke-width="1.85" /> Скачать приложение
+        </router-link>
         <router-link to="/privacy" class="btn-link">Политика конфиденциальности</router-link>
       </div>
     </div>
 
     <div ref="donateCard" class="settings-card glass-panel donate-card">
-      <h3>❤️ Поддержать проект</h3>
+      <h3><Heart :size="18" :stroke-width="1.85" /> Поддержать проект</h3>
       <p class="hint donate-text">
         PROHVAT.APP — на 100% бесплатный сервис: без подписок, платных тарифов и paywall.
         Все возможности открыты каждому райдеру. Если проект помогает находить компанию на покатушки,
@@ -709,7 +733,7 @@ const saveConnectionSettings = () => {
           rel="noopener noreferrer"
           class="btn-primary donate-btn"
         >
-          ❤️ Поддержать разработку
+          <Heart :size="15" :stroke-width="1.85" /> Поддержать разработку
         </a>
         <span v-else class="donate-stub">
           Реквизиты для добровольной поддержки скоро появятся здесь
@@ -732,7 +756,27 @@ const saveConnectionSettings = () => {
 
 .settings-card h2,
 .settings-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0 0 12px 0;
+}
+
+.ok-text,
+.err-text,
+.linked-provider-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.ok-text, .err-text { gap: 5px; }
+.linked-provider-icon { justify-content: center; line-height: 0; }
+
+.settings-card .btn-primary,
+.settings-card .btn-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
 }
 
 .subtitle,

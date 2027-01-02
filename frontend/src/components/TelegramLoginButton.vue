@@ -5,6 +5,7 @@ import api from '../services/api'
 import { useAuthStore } from '../stores/auth'
 import { isTelegramMiniApp } from '../services/telegram'
 import { friendlyApiError } from '../utils/errors'
+import { Send } from 'lucide-vue-next'
 
 const props = defineProps<{
   redirect?: string
@@ -19,7 +20,9 @@ const enabled = ref(false)
 const botUsername = ref('')
 const loading = ref(false)
 const errorMsg = ref('')
+const widgetError = ref(false)
 let scriptEl: HTMLScriptElement | null = null
+let renderTimer: ReturnType<typeof setTimeout> | null = null
 
 const handleTelegramAuth = async (user: Record<string, unknown>) => {
   if (!user || loading.value) return
@@ -64,13 +67,29 @@ onMounted(async () => {
     scriptEl.setAttribute('data-radius', '10')
     scriptEl.setAttribute('data-onauth', 'onTelegramAuth(user)')
     scriptEl.setAttribute('data-request-access', 'write')
+    widgetError.value = false
+    scriptEl.onerror = () => {
+      widgetError.value = true
+      scriptEl?.remove()
+      scriptEl = null
+    }
     container.value.appendChild(scriptEl)
+    renderTimer = setTimeout(() => {
+      if (container.value && !container.value.querySelector('iframe')) {
+        widgetError.value = true
+      }
+    }, 4000)
   } catch {
     enabled.value = false
+    widgetError.value = true
   }
 })
 
 onUnmounted(() => {
+  if (renderTimer) {
+    clearTimeout(renderTimer)
+    renderTimer = null
+  }
   if (scriptEl) {
     scriptEl.remove()
     scriptEl = null
@@ -87,7 +106,19 @@ onUnmounted(() => {
       <span>или</span>
     </div>
     <p class="tg-title">Войти через Telegram</p>
-    <div ref="container" class="tg-widget-slot"></div>
+    <div v-if="!widgetError" ref="container" class="tg-widget-slot"></div>
+    <p v-if="widgetError" class="tg-widget-fallback-copy">
+      Виджет Telegram недоступен на этом домене. Откройте бота по ссылке ниже.
+    </p>
+    <a
+      class="tg-fallback-link"
+      :href="`https://t.me/${botUsername}`"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      <Send :size="15" :stroke-width="1.85" />
+      Открыть в Telegram (@{{ botUsername }})
+    </a>
     <p v-if="loading" class="tg-status">Входим через Telegram...</p>
     <p v-if="errorMsg" class="tg-error">{{ errorMsg }}</p>
   </div>
@@ -127,16 +158,48 @@ onUnmounted(() => {
 }
 
 .tg-widget-slot {
-  min-height: 40px;
+  min-height: 48px;
   display: flex;
   align-items: center;
   justify-content: center;
   max-width: 100%;
+  padding: 4px 6px;
+  border-radius: 12px;
+  background: #eef2f6;
+  box-sizing: border-box;
   overflow: hidden;
 }
 
 .tg-widget-slot :deep(iframe) {
   max-width: 100%;
+  color-scheme: light;
+}
+
+.tg-widget-fallback-copy {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.tg-fallback-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--bg-surface-elevated);
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tg-fallback-link:hover {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.24);
 }
 
 .tg-status {

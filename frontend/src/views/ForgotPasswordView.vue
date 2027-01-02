@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import api from '../services/api'
 import { friendlyApiError } from '../utils/errors'
+import { AlertTriangle } from 'lucide-vue-next'
 
 const email = ref('')
 const loading = ref(false)
@@ -49,7 +50,9 @@ const submit = async () => {
           />
         </div>
 
-        <div v-if="errorMsg" class="error">⚠️ {{ errorMsg }}</div>
+        <div v-if="errorMsg" class="error">
+          <AlertTriangle :size="15" :stroke-width="1.85" /> {{ errorMsg }}
+        </div>
 
         <button type="submit" class="btn-primary full-width" :disabled="loading">
           {{ loading ? 'Отправляем...' : 'Отправить ссылку' }}

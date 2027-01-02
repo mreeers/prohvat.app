@@ -5,6 +5,7 @@ import { useAuthStore } from '../stores/auth'
 import { escapeHtml } from '../utils/html'
 import { useToast } from 'vue-toastification'
 import { friendlyApiError } from '../utils/errors'
+import { Trash2 } from 'lucide-vue-next'
 
 const props = defineProps<{
   targetType: number,
@@ -103,7 +104,10 @@ onMounted(() => {
               aria-label="Удалить комментарий"
               :disabled="deletingId === c.id"
               @click="deleteComment(c)"
-            >{{ deletingId === c.id ? '…' : '🗑' }}</button>
+            >
+              <Trash2 v-if="deletingId !== c.id" :size="16" :stroke-width="1.85" />
+              <span v-else>…</span>
+            </button>
           </div>
         </div>
         <div class="comment-text" v-html="highlightMentions(c.text)"></div>

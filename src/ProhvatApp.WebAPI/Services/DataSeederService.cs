@@ -324,7 +324,7 @@ public class DataSeederService : IHostedService
             CurrentMetricsValue = 35,
             OdometerType = OdometerType.MotoHours,
             MaintenanceInterval = 25,
-            ImageUrl = "https://images.unsplash.com/photo-1517055729445-fa7d27394b48?w=800&auto=format&fit=crop&q=80"
+            ImageUrl = SnowmobileImageUrl
         };
 
         context.Vehicles.AddRange(alexKtm, alexVaz, dariaVaz, dariaMoto, ivanMoto, sergeySnow);
@@ -474,13 +474,24 @@ public class DataSeederService : IHostedService
         _logger.LogInformation("Realistic demo riders and feed seeded successfully!");
     }
 
+    private const string SnowmobileImageUrl =
+        "https://ski-doo.brp.com/content/dam/connectedassets/ski-doo/global-na/my27/assets/web/web-home-page-and-20-x-rs/SKI-MY27-HOMEPAGE-03-DisplayBanner-GenericLineup-WEB-STATIC-1160x1160.jpg";
+    private const string EnduroImageUrl =
+        "https://images.unsplash.com/photo-1558981403-c5f9899a28bc?w=800&auto=format&fit=crop&q=80";
+    private const string LegacySnowmobileImageKey = "photo-1517055729445-fa7d27394b48";
+    private const string LegacyHuskyImageKey = "photo-1568772585407-9361f9bf3a87";
+
     private async Task EnsureMongoLogsSeededAsync(IVehicleLogRepository? logRepo, CancellationToken cancellationToken)
     {
         if (logRepo == null) return;
         try
         {
-            var existingLogs = await logRepo.GetRecentLogsAsync(null, 1, cancellationToken);
-            if (existingLogs != null && existingLogs.Any()) return;
+            var existingLogs = await logRepo.GetRecentLogsAsync(null, 200, cancellationToken);
+            if (existingLogs != null && existingLogs.Any())
+            {
+                await RepairLegacyMongoLogImagesAsync(logRepo, existingLogs, cancellationToken);
+                return;
+            }
 
             _logger.LogInformation("Seeding Mongo vehicle logs for demo vehicles...");
             var logs = GetDemoVehicleLogs();
@@ -493,6 +504,45 @@ public class DataSeederService : IHostedService
         catch (Exception ex)
         {
             _logger.LogWarning($"Could not seed Mongo logs in EnsureMongoLogsSeededAsync: {ex.Message}");
+        }
+    }
+
+    private async Task RepairLegacyMongoLogImagesAsync(
+        IVehicleLogRepository logRepo,
+        List<VehicleLog> existingLogs,
+        CancellationToken cancellationToken)
+    {
+        var updatedCount = 0;
+        foreach (var log in existingLogs)
+        {
+            if (log.ImageUrls == null || log.ImageUrls.Count == 0) continue;
+
+            var changed = false;
+            for (var i = 0; i < log.ImageUrls.Count; i++)
+            {
+                var url = log.ImageUrls[i] ?? string.Empty;
+                if (url.Contains(LegacySnowmobileImageKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    log.ImageUrls[i] = SnowmobileImageUrl;
+                    changed = true;
+                }
+                else if (url.Contains(LegacyHuskyImageKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    log.ImageUrls[i] = EnduroImageUrl;
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                await logRepo.UpdateAsync(log, cancellationToken);
+                updatedCount++;
+            }
+        }
+
+        if (updatedCount > 0)
+        {
+            _logger.LogInformation("Updated legacy stock images in {Count} Mongo vehicle logs.", updatedCount);
         }
     }
 
@@ -543,7 +593,7 @@ public class DataSeederService : IHostedService
                 LikeCount = 1,
                 ImageUrls = new List<string>
                 {
-                    "https://images.unsplash.com/photo-1517055729445-fa7d27394b48?w=800&auto=format&fit=crop&q=80"
+                    SnowmobileImageUrl
                 },
                 VideoUrls = new List<string>()
             },
@@ -558,7 +608,7 @@ public class DataSeederService : IHostedService
                 LikeCount = 0,
                 ImageUrls = new List<string>
                 {
-                    "https://images.unsplash.com/photo-1568772585407-9361f9bf3a87?w=800&auto=format&fit=crop&q=80"
+                    EnduroImageUrl
                 },
                 VideoUrls = new List<string>()
             }

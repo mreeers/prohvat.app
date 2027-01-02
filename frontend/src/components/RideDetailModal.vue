@@ -10,6 +10,42 @@ import { useToast } from 'vue-toastification'
 import { resolveMediaUrl } from '../config/env'
 import { friendlyApiError } from '../utils/errors'
 import { complexityLabel, complexityToNumber } from '../utils/format'
+import {
+  X,
+  Share2,
+  Pencil,
+  Trash2,
+  Flag,
+  AlertTriangle,
+  Map as MapIcon,
+  Users,
+  MessageCircle,
+  MapPin,
+  Route,
+  Satellite,
+  Upload,
+  Save,
+  Droplets,
+  Wind,
+  CalendarDays,
+  Gauge,
+  UserRound,
+  Bike,
+  CheckCircle2,
+  Radio,
+  Eye,
+  Rocket,
+  Square,
+  Settings,
+  Crown,
+  CloudSun,
+  Cloud,
+  CloudRain,
+  Snowflake,
+  CloudLightning,
+  CloudFog,
+  Sun
+} from 'lucide-vue-next'
 
 const props = defineProps<{
   ride: any
@@ -53,18 +89,17 @@ const rideWeather = ref<null | {
   wind: number
   code: number
   time: string
-  icon: string
 }>(null)
 
-const weatherIcon = (code: number) => {
-  if (code === 0) return '☀️'
-  if (code === 1 || code === 2) return '⛅'
-  if (code === 3) return '☁️'
-  if (code === 45 || code === 48) return '🌫️'
-  if ((code >= 51 && code <= 57) || (code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return '🌧️'
-  if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) return '❄️'
-  if (code >= 95) return '⛈️'
-  return '🌤️'
+const weatherIconComponent = (code: number) => {
+  if (code === 0) return Sun
+  if (code === 1 || code === 2) return CloudSun
+  if (code === 3) return Cloud
+  if (code === 45 || code === 48) return CloudFog
+  if ((code >= 51 && code <= 57) || (code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return CloudRain
+  if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) return Snowflake
+  if (code >= 95) return CloudLightning
+  return CloudSun
 }
 
 const fetchRideWeather = async () => {
@@ -130,8 +165,7 @@ const fetchRideWeather = async () => {
       precipMm: precipMmRaw == null ? null : Number(precipMmRaw),
       wind: Number.isFinite(windRaw) ? windRaw : 0,
       code: Number.isFinite(codeRaw) ? codeRaw : 0,
-      time: times[idx],
-      icon: weatherIcon(Number.isFinite(codeRaw) ? codeRaw : 0)
+      time: times[idx]
     }
   } catch {
     rideWeather.value = null
@@ -141,16 +175,16 @@ const fetchRideWeather = async () => {
 // Check-in at meeting point
 const savingCheckIn = ref(false)
 const checkInOptions = [
-  { value: 'OnSite', label: '✅ Я на месте' },
-  { value: 'Late10', label: '⏰ Опаздываю на 10 мин' },
-  { value: 'Late30', label: '⏰ Опаздываю на 30 мин' }
+  { value: 'OnSite', label: 'Я на месте' },
+  { value: 'Late10', label: 'Опаздываю на 10 мин' },
+  { value: 'Late30', label: 'Опаздываю на 30 мин' }
 ]
 
 const checkInLabel = (status: string) => {
   switch (status) {
-    case 'OnSite': return '✅ На месте'
-    case 'Late10': return '⏰ Опаздывает на 10 мин'
-    case 'Late30': return '⏰ Опаздывает на 30 мин'
+    case 'OnSite': return 'На месте'
+    case 'Late10': return 'Опаздывает на 10 мин'
+    case 'Late30': return 'Опаздывает на 30 мин'
     default: return ''
   }
 }
@@ -307,7 +341,7 @@ const shareRide = async () => {
     const ride = fullRide.value || props.ride || {}
     const url = `${window.location.origin}/?rideId=${currentRideId.value}`
     const dateText = ride.eventDate ? formatDate(ride.eventDate) : ''
-    const text = `🏍️ ${ride.title || 'Покатушка'}${dateText ? ` — ${dateText}` : ''}${ride.cityName ? ` (${ride.cityName})` : ''}\n${ride.description || ''}\n👉 Найди компанию на покатушку в PROHVAT.APP: ${url}`
+    const text = `${ride.title || 'Покатушка'}${dateText ? ` — ${dateText}` : ''}${ride.cityName ? ` (${ride.cityName})` : ''}\n${ride.description || ''}\nНайди компанию на покатушку в PROHVAT.APP: ${url}`
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       await navigator.share({ title: ride.title || 'PROHVAT.APP', text, url })
       toast.success('Приглашение отправлено')
@@ -421,7 +455,8 @@ const renderMap = () => {
     modalMap = new ymaps.Map(mapContainer.value, {
       center: [startLat, startLng],
       zoom: 12,
-      controls: ['zoomControl', 'fullscreenControl']
+      type: 'yandex#hybrid',
+      controls: []
     })
   } else {
     modalMap.setCenter([startLat, startLng])
@@ -430,7 +465,7 @@ const renderMap = () => {
 
   // Draw start marker
   const startMarker = new ymaps.Placemark([startLat, startLng], {
-    balloonContentHeader: `<b>🟢 Старт: ${escapeHtml(ride.title)}</b>`,
+    balloonContentHeader: `<b>Старт: ${escapeHtml(ride.title)}</b>`,
     balloonContentBody: `Сбор участников здесь`
   }, {
     preset: 'islands#darkOrangeDotIcon'
@@ -461,7 +496,7 @@ const renderMap = () => {
     gpxPolyline = new ymaps.Polyline(points, {
       balloonContent: `Маршрут: ~${ride.totalDistanceKm || ''} км`
     }, {
-      strokeColor: '#ff6b00',
+      strokeColor: '#ff5a1f',
       strokeWidth: 5,
       strokeOpacity: 0.95
     })
@@ -470,7 +505,7 @@ const renderMap = () => {
     // Finish marker
     const finishCoord = points[points.length - 1]
     const finishMarker = new ymaps.Placemark(finishCoord, {
-      balloonContentHeader: '<b>🏁 Финиш маршрута</b>'
+      balloonContentHeader: '<b>Финиш маршрута</b>'
     }, {
       preset: 'islands#redFlagIcon'
     })
@@ -664,25 +699,32 @@ watch(activeTab, async (val) => {
           <span class="ride-category-pill">{{ (fullRide || ride).categoryName || 'Покатушка' }}</span>
           <h2>{{ (fullRide || ride).title }}</h2>
         </div>
-        <button class="close-btn" aria-label="Закрыть покатушку" @click="emit('close')">×</button>
+        <div class="header-right">
+          <button class="btn-action-share header-share-btn" :disabled="sharing" @click="shareRide">
+            <Share2 :size="18" :stroke-width="1.85" />
+            <span>{{ sharing ? 'Готовим ссылку...' : 'Поделиться' }}</span>
+          </button>
+          <button class="close-btn" aria-label="Закрыть покатушку" @click="emit('close')">
+            <X :size="22" :stroke-width="1.85" />
+          </button>
+        </div>
       </div>
 
-      <!-- CRUD & Share Actions -->
-      <div class="modal-actions-row">
-        <button class="btn-action-share" :disabled="sharing" @click="shareRide">
-          🔗 {{ sharing ? 'Готовим ссылку...' : 'Поделиться' }}
-        </button>
+      <!-- CRUD & moderation actions -->
+      <div v-if="isOrganizer || isMember || authStore.isAuthenticated()" class="modal-actions-row">
         <template v-if="isOrganizer">
           <button class="btn-action-edit" :disabled="editing" @click="startEdit">
-            ✏️ Редактировать
+            <Pencil :size="16" :stroke-width="1.85" />
+            Редактировать
           </button>
           <button class="btn-action-danger" :disabled="deletingRide" @click="deleteRide">
-            {{ deletingRide ? 'Удаляем...' : '🗑 Удалить' }}
+            <Trash2 :size="16" :stroke-width="1.85" />
+            {{ deletingRide ? 'Удаляем...' : 'Удалить' }}
           </button>
         </template>
         <template v-else-if="isMember">
           <button class="btn-action-danger" :disabled="leavingRide" @click="leaveRide">
-            {{ leavingRide ? 'Покидаем...' : '↩ Покинуть заезд' }}
+            {{ leavingRide ? 'Покидаем...' : 'Покинуть заезд' }}
           </button>
         </template>
         <button
@@ -690,7 +732,8 @@ watch(activeTab, async (val) => {
           class="btn-action-report"
           @click="openReport"
         >
-          🚩 Пожаловаться
+          <Flag :size="16" :stroke-width="1.85" />
+          Пожаловаться
         </button>
       </div>
 
@@ -712,7 +755,7 @@ watch(activeTab, async (val) => {
             placeholder="Опишите нарушение правил..."
           ></textarea>
         </label>
-        <p v-if="reportError" class="edit-error">⚠️ {{ reportError }}</p>
+        <p v-if="reportError" class="edit-error"><AlertTriangle :size="15" :stroke-width="1.85" /> {{ reportError }}</p>
         <div class="edit-actions">
           <button class="btn-cancel-edit" :disabled="reportSubmitting" @click="showReport = false">Отмена</button>
           <button class="btn-save-edit" :disabled="reportSubmitting" @click="submitRideReport">
@@ -724,16 +767,20 @@ watch(activeTab, async (val) => {
       <!-- Navigation Tabs -->
       <div class="modal-tabs">
         <button :class="{ active: activeTab === 'info' }" @click="activeTab = 'info'">
-          🗺️ Маршрут и Инфо
+          <MapIcon :size="16" :stroke-width="1.85" />
+          Маршрут и Инфо
         </button>
         <button :class="{ active: activeTab === 'members' }" @click="activeTab = 'members'">
-          👥 Участники ({{ (fullRide?.members?.length || ride.membersCount || 1) }})
+          <Users :size="16" :stroke-width="1.85" />
+          Участники ({{ (fullRide?.members?.length || ride.membersCount || 1) }})
         </button>
         <button :class="{ active: activeTab === 'comments' }" @click="activeTab = 'comments'">
-          💬 Комментарии
+          <MessageCircle :size="16" :stroke-width="1.85" />
+          Комментарии
         </button>
         <button :class="{ active: activeTab === 'reviews' }" @click="activeTab = 'reviews'">
-          ⭐ Отзывы ({{ reviews.length }})
+          <Star :size="16" :stroke-width="1.85" />
+          Отзывы ({{ reviews.length }})
         </button>
       </div>
 
@@ -744,16 +791,17 @@ watch(activeTab, async (val) => {
           <div class="map-wrapper">
             <div ref="mapContainer" class="ride-map-container"></div>
             <div v-if="fullRide?.totalDistanceKm" class="distance-tag">
-              🚩 Длина трека: <strong>{{ fullRide.totalDistanceKm }} км</strong>
+              <Route :size="15" :stroke-width="1.85" />
+              Длина трека: <strong>{{ fullRide.totalDistanceKm }} км</strong>
             </div>
           </div>
 
           <!-- Organizer GPX Track Upload Box -->
           <div v-if="isOrganizer" class="organizer-gpx-box glass-panel">
             <div class="gpx-box-info">
-              <strong>🛰️ GPX-трек маршрута</strong>
+              <strong><Satellite :size="16" :stroke-width="1.85" /> GPX-трек маршрута</strong>
               <span v-if="fullRide?.totalDistanceKm" class="gpx-status">
-                ✓ Загружен трек на {{ fullRide.totalDistanceKm }} км
+                Загружен трек на {{ fullRide.totalDistanceKm }} км
               </span>
               <span v-else class="gpx-status empty">
                 Маршрут не прикреплен. Загрузите .gpx файл трека.
@@ -773,14 +821,15 @@ watch(activeTab, async (val) => {
                 :disabled="uploadingGpx"
                 @click="gpxInputRef?.click()"
               >
-                {{ uploadingGpx ? 'Загрузка...' : '📤 Загрузить .gpx' }}
+                <Upload :size="15" :stroke-width="1.85" />
+                {{ uploadingGpx ? 'Загрузка...' : 'Загрузить .gpx' }}
               </button>
             </div>
           </div>
 
           <!-- Edit Form (Organizer) -->
           <div v-if="editing" class="edit-panel glass-panel">
-            <h4>✏️ Редактирование покатушки</h4>
+            <h4><Pencil :size="16" :stroke-width="1.85" /> Редактирование покатушки</h4>
             <label class="edit-field">
               <span>Название</span>
               <input v-model="editTitle" class="input-textarea edit-input" maxlength="120" :disabled="savingEdit" placeholder="Название покатушки" />
@@ -807,11 +856,12 @@ watch(activeTab, async (val) => {
                 <input v-model.number="editMaxMembers" type="number" min="1" max="100" class="input-select" :disabled="savingEdit" />
               </label>
             </div>
-            <p v-if="editError" class="edit-error">⚠️ {{ editError }}</p>
+            <p v-if="editError" class="edit-error"><AlertTriangle :size="15" :stroke-width="1.85" /> {{ editError }}</p>
             <div class="edit-actions">
               <button class="btn-cancel-edit" :disabled="savingEdit" @click="cancelEdit">Отмена</button>
               <button class="btn-save-edit" :disabled="savingEdit" @click="saveEdit">
-                {{ savingEdit ? 'Сохранение...' : '💾 Сохранить' }}
+                <Save :size="15" :stroke-width="1.85" />
+                {{ savingEdit ? 'Сохранение...' : 'Сохранить' }}
               </button>
             </div>
           </div>
@@ -819,7 +869,9 @@ watch(activeTab, async (val) => {
           <!-- Weather at meeting point -->
           <div v-if="rideWeather" class="weather-widget glass-panel">
             <div class="weather-main">
-              <span class="weather-icon">{{ rideWeather.icon }}</span>
+              <span class="weather-icon">
+                <component :is="weatherIconComponent(rideWeather.code)" :size="28" :stroke-width="1.85" />
+              </span>
               <div class="weather-temp-block">
                 <strong class="weather-temp">{{ Math.round(rideWeather.temp) }}°C</strong>
                 <span class="weather-caption">Погода на время старта</span>
@@ -827,9 +879,13 @@ watch(activeTab, async (val) => {
             </div>
             <div class="weather-metrics">
               <span class="weather-metric">
-                💧 {{ rideWeather.precipProb != null ? `${Math.round(rideWeather.precipProb)}%` : '—' }}<template v-if="rideWeather.precipMm != null && rideWeather.precipMm > 0"> · {{ rideWeather.precipMm.toFixed(1) }} мм</template>
+                <Droplets :size="15" :stroke-width="1.85" />
+                {{ rideWeather.precipProb != null ? `${Math.round(rideWeather.precipProb)}%` : '—' }}<template v-if="rideWeather.precipMm != null && rideWeather.precipMm > 0"> · {{ rideWeather.precipMm.toFixed(1) }} мм</template>
               </span>
-              <span class="weather-metric">💨 {{ rideWeather.wind.toFixed(1) }} м/с</span>
+              <span class="weather-metric">
+                <Wind :size="15" :stroke-width="1.85" />
+                {{ rideWeather.wind.toFixed(1) }} м/с
+              </span>
             </div>
           </div>
 
@@ -837,12 +893,12 @@ watch(activeTab, async (val) => {
           <div v-show="!editing" class="details-grid">
             <div class="detail-card glass-panel">
               <span class="detail-label">Дата и время сбора</span>
-              <span class="detail-val">📅 {{ formatDate((fullRide || ride).eventDate) }}</span>
+              <span class="detail-val"><CalendarDays :size="17" :stroke-width="1.85" /> {{ formatDate((fullRide || ride).eventDate) }}</span>
             </div>
             <div class="detail-card glass-panel">
               <span class="detail-label">Сложность прохвата</span>
               <span class="detail-val complexity-text">
-                ⚡ {{ complexityLabel((fullRide || ride).complexity) }}
+                <Gauge :size="17" :stroke-width="1.85" /> {{ complexityLabel((fullRide || ride).complexity) }}
               </span>
             </div>
             <div class="detail-card glass-panel">
@@ -852,13 +908,13 @@ watch(activeTab, async (val) => {
                 :to="`/profile/${(fullRide || ride).organizerUsername}`"
                 class="detail-val org-link"
               >
-                👤 {{ (fullRide || ride).organizerName || `@${(fullRide || ride).organizerUsername}` }}
+                <UserRound :size="17" :stroke-width="1.85" /> {{ (fullRide || ride).organizerName || `@${(fullRide || ride).organizerUsername}` }}
               </router-link>
-              <span v-else class="detail-val">👤 Организатор</span>
+              <span v-else class="detail-val"><UserRound :size="17" :stroke-width="1.85" /> Организатор</span>
             </div>
             <div class="detail-card glass-panel">
               <span class="detail-label">Город / Локация</span>
-              <span class="detail-val">📍 {{ (fullRide || ride).cityName || 'По координатам' }}</span>
+              <span class="detail-val"><MapPin :size="17" :stroke-width="1.85" /> {{ (fullRide || ride).cityName || 'По координатам' }}</span>
             </div>
           </div>
 
@@ -872,7 +928,7 @@ watch(activeTab, async (val) => {
           <div class="join-action-box" v-if="!isOrganizer">
             <template v-if="!authStore.isAuthenticated()">
               <router-link :to="loginRedirect" class="btn-join-primary guest-join-link">
-                🏍️ Войти, чтобы присоединиться
+                <Bike :size="18" :stroke-width="1.85" /> Войти, чтобы присоединиться
               </router-link>
             </template>
             <template v-else-if="!isMember">
@@ -881,18 +937,19 @@ watch(activeTab, async (val) => {
                 :disabled="joining"
                 @click="joinRide"
               >
-                {{ joining ? 'Присоединяем...' : '🏍️ Присоединиться к покатушке' }}
+                <Bike :size="18" :stroke-width="1.85" />
+                {{ joining ? 'Присоединяем...' : 'Присоединиться к покатушке' }}
               </button>
             </template>
             <div v-else class="joined-badge">
-              ✅ Вы в списке участников этого заезда!
+              <CheckCircle2 :size="18" :stroke-width="1.85" /> Вы в списке участников этого заезда!
             </div>
           </div>
 
           <!-- Check-in at meeting point -->
           <div v-if="canCheckIn" class="checkin-panel glass-panel">
             <div class="checkin-head">
-              <h4>📍 Чек-ин на точке сбора</h4>
+              <h4><MapPin :size="16" :stroke-width="1.85" /> Чек-ин на точке сбора</h4>
               <span v-if="myCheckInStatus !== 'None'" class="checkin-current">{{ checkInLabel(myCheckInStatus) }}</span>
             </div>
             <p class="checkin-hint">Отметьтесь, когда приедете на старт — остальные участники увидят ваш статус в списке.</p>
@@ -924,7 +981,8 @@ watch(activeTab, async (val) => {
           <div class="live-convoy-panel glass-panel">
             <div class="live-convoy-info">
               <span class="live-dot-badge" :class="{ active: liveCountForRide > 0 || isThisRideLive }">
-                {{ (liveCountForRide > 0 || isThisRideLive) ? `🟢 LIVE: ${Math.max(liveCountForRide, liveRideStore.liveCount)} в пути` : '📡 Live Tracking колонны' }}
+                <Radio :size="15" :stroke-width="1.85" />
+                {{ (liveCountForRide > 0 || isThisRideLive) ? `LIVE: ${Math.max(liveCountForRide, liveRideStore.liveCount)} в пути` : 'Live Tracking колонны' }}
               </span>
               <span class="live-convoy-hint">
                 Живые GPS-координаты участников рейда, скорость, трек и автообновление позиции для SOS.
@@ -932,15 +990,20 @@ watch(activeTab, async (val) => {
             </div>
             <div class="live-convoy-actions">
               <template v-if="isThisRideLive">
-                <button class="btn-live-primary" @click="openLiveMap">🗺️ Открыть карту</button>
-                <button class="btn-live-stop" @click="stopLiveNow">⏹ Стоп</button>
+                <button class="btn-live-primary" @click="openLiveMap">
+                  <MapIcon :size="15" :stroke-width="1.85" /> Открыть карту
+                </button>
+                <button class="btn-live-stop" @click="stopLiveNow">
+                  <Square :size="14" :stroke-width="1.85" /> Стоп
+                </button>
               </template>
               <template v-else>
                 <button v-if="authStore.isAuthenticated()" class="btn-live-primary" :disabled="liveBusy" @click="startOrWatchLive(true)">
-                  {{ liveBusy ? 'Запуск...' : '🚀 Выехать в Live' }}
+                  <Rocket :size="15" :stroke-width="1.85" />
+                  {{ liveBusy ? 'Запуск...' : 'Выехать в Live' }}
                 </button>
                 <button class="btn-live-watch" :disabled="liveBusy" @click="startOrWatchLive(false)">
-                  👁️ Наблюдать
+                  <Eye :size="15" :stroke-width="1.85" /> Наблюдать
                 </button>
               </template>
             </div>
@@ -948,7 +1011,7 @@ watch(activeTab, async (val) => {
 
           <!-- Organizer Status Control -->
           <div v-if="isOrganizer" class="organizer-controls glass-panel">
-            <h4>⚙️ Управление статусом заезда</h4>
+            <h4><Settings :size="16" :stroke-width="1.85" /> Управление статусом заезда</h4>
             <div class="status-row">
               <select v-model="newStatus" class="input-select">
                 <option :value="1">Запланирована</option>
@@ -996,7 +1059,10 @@ watch(activeTab, async (val) => {
                   {{ member.name || member.username }}
                 </router-link>
                 <span class="member-role">
-                  {{ member.userId === (fullRide.organizerId || ride.organizerId) ? '👑 Организатор' : 'Райдер' }}
+                  <template v-if="member.userId === (fullRide.organizerId || ride.organizerId)">
+                    <Crown :size="13" :stroke-width="1.85" /> Организатор
+                  </template>
+                  <template v-else>Райдер</template>
                 </span>
                 <span
                   v-if="member.checkInStatus && member.checkInStatus !== 'None'"
@@ -1022,11 +1088,11 @@ watch(activeTab, async (val) => {
             <div class="rating-select">
               <span>Оценка:</span>
               <select v-model.number="newReviewRating" class="input-select-sm">
-                <option :value="5">⭐⭐⭐⭐⭐ 5</option>
-                <option :value="4">⭐⭐⭐⭐ 4</option>
-                <option :value="3">⭐⭐⭐ 3</option>
-                <option :value="2">⭐⭐ 2</option>
-                <option :value="1">⭐ 1</option>
+                  <option :value="5">5 звёзд</option>
+                  <option :value="4">4 звезды</option>
+                  <option :value="3">3 звезды</option>
+                  <option :value="2">2 звезды</option>
+                  <option :value="1">1 звезда</option>
               </select>
             </div>
             <textarea
@@ -1046,7 +1112,7 @@ watch(activeTab, async (val) => {
             <div v-for="rev in reviews" :key="rev.id" class="review-card glass-panel">
               <div class="review-header">
                 <strong>{{ rev.authorName || 'Райдер' }}</strong>
-                <span class="rev-stars">⭐ {{ rev.rating }}/5</span>
+                <span class="rev-stars"><Star :size="14" :stroke-width="1.85" /> {{ rev.rating }}/5</span>
               </div>
               <p class="rev-text">{{ rev.text }}</p>
             </div>
@@ -1075,8 +1141,11 @@ watch(activeTab, async (val) => {
 }
 
 .live-dot-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 0.85rem;
-  font-weight: 800;
+  font-weight: 700;
   color: #6ce9a6;
 }
 
@@ -1231,11 +1300,19 @@ watch(activeTab, async (val) => {
 }
 
 .modal-header {
-  padding: 20px 24px;
+  padding: 18px 22px;
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 14px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .header-left {
@@ -1246,8 +1323,8 @@ watch(activeTab, async (val) => {
 
 .ride-category-pill {
   font-size: 0.75rem;
-  background: rgba(255, 107, 0, 0.2);
-  color: #ff8c42;
+  background: color-mix(in srgb, var(--accent-primary) 18%, transparent);
+  color: var(--accent-primary);
   padding: 3px 10px;
   border-radius: 20px;
   width: fit-content;
@@ -1261,23 +1338,21 @@ watch(activeTab, async (val) => {
 }
 
 .close-btn {
-  background: transparent;
-  border: none;
-  font-size: 1.8rem;
-  color: #888;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #aaa;
   cursor: pointer;
-  transition: color 0.2s;
+  transition: all 0.2s;
   min-width: 44px;
   min-height: 44px;
+  border-radius: 10px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
 
-.close-btn:hover {
-  color: #fff;
-}
+.close-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
 
 .modal-tabs {
   display: flex;
@@ -1294,6 +1369,9 @@ watch(activeTab, async (val) => {
 .modal-tabs::-webkit-scrollbar { display: none; }
 
 .modal-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   background: transparent;
   border: none;
   color: #999;
@@ -1311,8 +1389,8 @@ watch(activeTab, async (val) => {
 }
 
 .modal-tabs button.active {
-  color: #ff8c42;
-  border-bottom-color: #ff8c42;
+  color: var(--accent-primary);
+  border-bottom-color: var(--accent-primary);
   font-weight: 600;
 }
 
@@ -1346,6 +1424,7 @@ watch(activeTab, async (val) => {
 .modal-actions-row {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
   padding: 12px 24px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
@@ -1353,9 +1432,14 @@ watch(activeTab, async (val) => {
 
 .btn-action-share,
 .btn-action-edit,
-.btn-action-danger {
-  border-radius: 9px;
-  padding: 8px 14px;
+.btn-action-danger,
+.btn-action-report {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 10px;
+  padding: 9px 14px;
+  min-height: 40px;
   font-weight: 700;
   font-size: 0.82rem;
   cursor: pointer;
@@ -1364,9 +1448,25 @@ watch(activeTab, async (val) => {
   color: #fff;
 }
 
+.header-share-btn {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.11);
+  color: #dce3ea;
+}
+
+.header-share-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
 .btn-action-edit {
-  border-color: rgba(255, 90, 31, 0.45);
+  border-color: color-mix(in srgb, var(--accent-primary) 45%, transparent);
   color: var(--accent-primary);
+}
+
+.btn-action-danger,
+.btn-action-report {
+  gap: 7px;
 }
 
 .btn-action-danger {
@@ -1449,6 +1549,7 @@ watch(activeTab, async (val) => {
   display: flex;
   flex-direction: column;
   gap: 18px;
+  min-height: 420px;
 }
 
 .map-wrapper {
@@ -1461,21 +1562,36 @@ watch(activeTab, async (val) => {
 }
 
 .ride-map-container {
+  position: relative;
   width: 100%;
   height: 100%;
+  filter: brightness(0.82) contrast(1.04) saturate(0.82);
+}
+
+.ride-map-container::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  background: linear-gradient(to bottom, rgba(0,0,0,.22), transparent 24%, transparent 76%, rgba(0,0,0,.3));
 }
 
 .distance-tag {
   position: absolute;
   bottom: 12px;
   right: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   background: rgba(0, 0, 0, 0.85);
   backdrop-filter: blur(6px);
   padding: 6px 14px;
   border-radius: 20px;
   font-size: 0.85rem;
-  color: #ff8c42;
-  border: 1px solid rgba(255, 107, 0, 0.4);
+  color: var(--accent-primary);
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent);
   z-index: 100;
 }
 
@@ -1485,8 +1601,8 @@ watch(activeTab, async (val) => {
   align-items: center;
   padding: 14px 18px;
   border-radius: 12px;
-  background: rgba(255, 107, 0, 0.08);
-  border: 1px solid rgba(255, 107, 0, 0.25);
+  background: color-mix(in srgb, var(--accent-primary) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 25%, transparent);
 }
 
 .gpx-box-info {
@@ -1509,23 +1625,26 @@ watch(activeTab, async (val) => {
 }
 
 .btn-upload-gpx {
-  padding: 8px 16px;
-  background: #ff6b00;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px;
+  background: var(--accent-primary);
   border: none;
-  border-radius: 8px;
-  color: #fff;
-  font-weight: 600;
+  border-radius: 9px;
+  color: #11151d;
+  font-weight: 700;
   cursor: pointer;
   font-size: 0.85rem;
 }
 
 .btn-upload-gpx:hover {
-  background: #ff8c42;
+  filter: brightness(1.08);
 }
 
 .details-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(2, 1fr);
   gap: 12px;
 }
 
@@ -1544,13 +1663,17 @@ watch(activeTab, async (val) => {
 }
 
 .detail-val {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
   font-size: 0.95rem;
   font-weight: 600;
   color: #fff;
 }
 
 .org-link {
-  color: #ff8c42;
+  color: var(--accent-primary);
   text-decoration: none;
 }
 
@@ -1583,26 +1706,40 @@ watch(activeTab, async (val) => {
   margin: 6px 0;
 }
 
+.btn-join-primary,
+.btn-live-primary,
+.btn-live-watch,
+.btn-live-stop {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
 .btn-join-primary {
   width: 100%;
   padding: 14px;
-  background: linear-gradient(135deg, #ff6b00 0%, #ff8c42 100%);
+  background: var(--accent-primary);
   border: none;
   border-radius: 12px;
-  color: #fff;
+  color: #11151d;
   font-size: 1.1rem;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 4px 16px rgba(255, 107, 0, 0.35);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--accent-primary) 35%, transparent);
   transition: all 0.2s;
 }
 
 .btn-join-primary:hover {
   transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(255, 107, 0, 0.45);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--accent-primary) 45%, transparent);
 }
 
 .joined-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   width: 100%;
   text-align: center;
   padding: 12px;
@@ -1689,8 +1826,8 @@ watch(activeTab, async (val) => {
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: rgba(255, 107, 0, 0.2);
-  color: #ff8c42;
+  background: color-mix(in srgb, var(--accent-primary) 20%, transparent);
+  color: var(--accent-primary);
   font-weight: 700;
   display: flex;
   align-items: center;
@@ -1712,7 +1849,7 @@ watch(activeTab, async (val) => {
 }
 
 .member-name:hover {
-  color: #ff8c42;
+  color: var(--accent-primary);
 }
 
 .member-role {
@@ -1746,11 +1883,12 @@ watch(activeTab, async (val) => {
 
 .btn-primary-sm {
   align-self: flex-start;
-  padding: 8px 18px;
-  background: #ff6b00;
+  padding: 9px 18px;
+  background: var(--accent-primary);
   border: none;
-  border-radius: 8px;
-  color: #fff;
+  border-radius: 9px;
+  color: #11151d;
+  font-weight: 700;
   cursor: pointer;
 }
 
@@ -1810,8 +1948,8 @@ watch(activeTab, async (val) => {
 }
 
 .weather-icon {
-  font-size: 1.8rem;
-  line-height: 1;
+  line-height: 0;
+  display: inline-flex;
 }
 
 .weather-temp-block {
@@ -1838,6 +1976,9 @@ watch(activeTab, async (val) => {
 }
 
 .weather-metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 5px 9px;
   border-radius: 8px;
   background: #1c222e;

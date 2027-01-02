@@ -12,6 +12,33 @@ import { getBestPosition } from '../services/native'
 import { escapeHtml, sanitizeUrl } from '../utils/html'
 import { friendlyApiError } from '../utils/errors'
 import RideDetailModal from './RideDetailModal.vue'
+import {
+  MapPin,
+  ChevronDown,
+  ChevronUp,
+  ChevronRight,
+  Sun,
+  Snowflake,
+  Plus,
+  Minus,
+  Layers,
+  LocateFixed,
+  Handshake,
+  Zap,
+  CalendarDays,
+  Bike,
+  Trash2,
+  AlertTriangle,
+  ShieldAlert,
+  Navigation,
+  Users,
+  Gauge,
+  Route,
+  Save,
+  Square,
+  X,
+  Check
+} from 'lucide-vue-next'
 
 const props = defineProps<{
   season: 'enduro' | 'snowmobile'
@@ -48,6 +75,36 @@ const citySearch = ref('')
 const cityResults = ref<any[]>([])
 const citiesLoading = ref(false)
 let citySearchTimer: ReturnType<typeof setTimeout> | null = null
+
+// Map controls (тёмные плавающие кнопки)
+type MapLayerId = 'yandex#map' | 'yandex#satellite' | 'yandex#hybrid'
+const mapLayer = ref<MapLayerId>('yandex#hybrid')
+const showLayerMenu = ref(false)
+const layerOptions: { id: MapLayerId; label: string }[] = [
+  { id: 'yandex#map', label: 'Схема' },
+  { id: 'yandex#satellite', label: 'Спутник' },
+  { id: 'yandex#hybrid', label: 'Гибрид' }
+]
+const zoomIn = () => {
+  if (!map) return
+  map.setZoom(map.getZoom() + 1, { duration: 150 })
+}
+const zoomOut = () => {
+  if (!map) return
+  map.setZoom(Math.max(1, map.getZoom() - 1), { duration: 150 })
+}
+const toggleLayerMenu = () => {
+  showLayerMenu.value = !showLayerMenu.value
+}
+const setMapLayer = (layer: MapLayerId) => {
+  mapLayer.value = layer
+  showLayerMenu.value = false
+  if (map) map.setType(layer)
+}
+const locateMe = () => {
+  showLayerMenu.value = false
+  void centerOnMyGps()
+}
 
 // Map filters
 const rideDateFilter = ref<'all' | 'today' | 'weekend'>('all')
@@ -188,7 +245,7 @@ const newComplexity = ref(1)
 const newSeason = ref(1) // 1=Summer, 2=Winter, 3=AllSeason
 const createError = ref('')
 
-// Quick Ride («⚡ Быстрый выезд») State
+// Quick Ride («Быстрый выезд») State
 const showQuickRide = ref(false)
 const quickLat = ref(currentLat)
 const quickLng = ref(currentLng)
@@ -238,15 +295,6 @@ const goToLogin = () => {
 
 const setSeason = (season: 'enduro' | 'snowmobile') => {
   appStore.currentSeason = season
-}
-
-const openSheetTab = (tab: 'rides' | 'spots' | 'riders' | 'sos') => {
-  if (sheetExpanded.value && activeTab.value === tab) {
-    sheetExpanded.value = false
-    return
-  }
-  activeTab.value = tab
-  sheetExpanded.value = true
 }
 
 const toggleSheet = () => {
@@ -431,14 +479,6 @@ const toggleCompanyPopover = () => {
   showCityPicker.value = false
 }
 
-const goToNewRide = () => {
-  if (!authStore.isAuthenticated()) {
-    requireAuth('Войдите, чтобы создать покатушку и пригласить райдеров.')
-    return
-  }
-  router.push('/rides/new')
-}
-
 const submitQuickRide = async () => {
   quickError.value = ''
   if (!authStore.isAuthenticated()) {
@@ -468,7 +508,7 @@ const submitQuickRide = async () => {
     }
 
     const customText = quickTitle.value.trim()
-    const title = customText || '⚡ Быстрый выезд'
+    const title = customText || 'Быстрый выезд'
     const description = customText
       ? `Быстрый выезд с карты: ${customText}`
       : 'Собираюсь на выезд — присоединяйтесь!'
@@ -490,7 +530,7 @@ const submitQuickRide = async () => {
     const rideId = res.data?.id || res.data?.Id
     showQuickRide.value = false
     quickTitle.value = ''
-    toast.success('⚡ Быстрый выезд создан — райдеры рядом получат уведомление!')
+    toast.success('Быстрый выезд создан — райдеры рядом получат уведомление!')
 
     if (map) await fetchEvents(map.getBounds())
     else updateMapMarkers()
@@ -739,6 +779,7 @@ const closeTransientPanels = () => {
   showCompanyPopover.value = false
   showQuickRide.value = false
   showCreateForm.value = false
+  showLayerMenu.value = false
 }
 
 const handleMapKeydown = (event: KeyboardEvent) => {
@@ -751,7 +792,7 @@ const handleMapKeydown = (event: KeyboardEvent) => {
 const handleDocumentClick = (event: MouseEvent) => {
   const target = event.target as HTMLElement | null
   if (!target) return
-  if (target.closest('.city-picker-panel, .city-pill-btn, .company-popover, .tac-company-btn, .quick-ride-panel, .tac-quick-btn, .create-form, .tac-action-btn, .close-form-btn, .skill-selector, .form-actions')) {
+  if (target.closest('.city-picker-panel, .city-pill-btn, .company-popover, .tac-company-btn, .quick-ride-panel, .tac-quick-btn, .create-form, .tac-action-btn, .close-form-btn, .skill-selector, .form-actions, .map-controls, .sheet-actions-row')) {
     return
   }
   closeTransientPanels()
@@ -778,7 +819,7 @@ const updateMapMarkers = () => {
       iconLayout: 'default#imageWithContent',
       iconImageHref: '',
       iconContentLayout: ymaps.templateLayoutFactory.createClass(
-        `<div style="background-color:${color};width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:white;font-size:14px;border:2px solid #0b0e13;box-shadow:0 2px 10px rgba(0,0,0,0.6);">🏍️</div>`
+        `<div style="background-color:${color};width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;border:2px solid #090c11;box-shadow:0 2px 10px rgba(0,0,0,0.6);"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14M6 17l2-7h8l2 7"/><circle cx="7" cy="17" r="1.5"/><circle cx="17" cy="17" r="1.5"/></svg></div>`
       ),
       iconOffset: [-14, -14]
     })
@@ -798,7 +839,7 @@ const updateMapMarkers = () => {
     const safeSpotTitle = escapeHtml(spot.title)
     const safeSpotDesc = escapeHtml(spot.description)
     const placemark = new ymaps.Placemark([spot.latitude, spot.longitude], {
-      balloonContentHeader: `<b>📍 Спот: ${safeSpotTitle}</b>`,
+      balloonContentHeader: `<b>Спот: ${safeSpotTitle}</b>`,
       balloonContentBody: `${safeSpotDesc}`
     }, {
       iconLayout: 'default#imageWithContent',
@@ -823,24 +864,24 @@ const updateMapMarkers = () => {
       : fallbackAvatar
     const safeUsername = escapeHtml(rider.username)
     const safeRiderId = escapeHtml(rider.userId)
-    const vehicleText = rider.vehicleName ? `<br>🏍️ ${escapeHtml(rider.vehicleName)}` : ''
+    const vehicleText = rider.vehicleName ? `<br>Техника: ${escapeHtml(rider.vehicleName)}` : ''
     const noteHtml = isLooking && rider.lookingForCompanyNote
       ? `<div style="margin-top:4px;color:#067647;font-weight:600;">«${escapeHtml(rider.lookingForCompanyNote)}»</div>`
       : ''
     const joinBtnHtml = isLooking && !isMe
-      ? `<button id="btn-join-company-${safeRiderId}" style="margin-top:8px;padding:7px 12px;background:#12b76a;color:#062115;border:none;border-radius:7px;font-weight:800;cursor:pointer;">🤝 Присоединиться</button>`
+      ? `<button id="btn-join-company-${safeRiderId}" style="margin-top:8px;padding:7px 12px;background:#10b981;color:#052e1f;border:none;border-radius:7px;font-weight:700;cursor:pointer;">Присоединиться</button>`
       : ''
 
     const iconHtml = isLooking
       ? `<div class="company-rider-pin">
            <div class="company-rider-ring" style="background-image:url('${avatar}');"></div>
-           <div class="company-rider-chip">🤝 Ищу компанию</div>
+           <div class="company-rider-chip">Ищу компанию</div>
          </div>`
       : `<div style="width:36px;height:36px;border-radius:50%;border:3px solid ${ringColor};box-shadow:0 2px 10px rgba(0,0,0,0.65);background-image:url('${avatar}');background-size:cover;background-position:center;background-color:#1c222e;"></div>`
 
     const placemark = new ymaps.Placemark([rider.latitude, rider.longitude], {
       balloonContentHeader: isLooking
-        ? `<b style="color:#067647;">🤝 @${safeUsername} — Ищу компанию</b>`
+        ? `<b style="color:#067647;">@${safeUsername} — Ищу компанию</b>`
         : `<b>@${safeUsername}</b>`,
       balloonContentBody: `<p style="margin:0;">${isLooking ? 'Катается и рад компании!' : 'Сейчас катается!'}${vehicleText}</p>${noteHtml}${joinBtnHtml}`
     }, {
@@ -890,7 +931,7 @@ const updateMapMarkers = () => {
     const timeStr = escapeHtml(new Date(rider.updatedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }))
 
     const placemark = new ymaps.Placemark([rider.latitude, rider.longitude], {
-      balloonContentHeader: `<b>🟢 @${safeUsername} (LIVE)</b>`,
+      balloonContentHeader: `<b>@${safeUsername} (LIVE)</b>`,
       balloonContentBody: `
         <div style="font-size:13px;line-height:1.45;">
           ${rider.vehicleName ? `<div><b>Техника:</b> ${safeVehicleName}</div>` : ''}
@@ -916,7 +957,7 @@ const updateMapMarkers = () => {
   // Active SOS Distress Beacons
   appStore.activeSosSignals.forEach((sos: SosSignalItem) => {
     const sentTime = escapeHtml(new Date(sos.createdAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }))
-    const sourceBadge = escapeHtml(sos.source === 'SMS' ? '📡 Офлайн SMS' : '📱 Приложение')
+    const sourceBadge = escapeHtml(sos.source === 'SMS' ? 'Офлайн SMS' : 'Приложение')
     const safeSosUsername = escapeHtml(sos.username)
     const safeProblemLabel = escapeHtml(sos.problemLabel)
     const safeSosMessage = escapeHtml(sos.message)
@@ -925,7 +966,7 @@ const updateMapMarkers = () => {
     const routeUrl = `https://yandex.ru/maps/?rtext=~${encodeURIComponent(String(safeLat))},${encodeURIComponent(String(safeLng))}&rtt=auto`
 
     const placemark = new ymaps.Placemark([safeLat, safeLng], {
-      balloonContentHeader: `<b style="color:#d92d20;">🚨 SOS: @${safeSosUsername}</b>`,
+      balloonContentHeader: `<b style="color:#d92d20;">SOS: @${safeSosUsername}</b>`,
       balloonContentBody: `
         <div style="font-size:13px;line-height:1.45;">
           <div><b>Причина:</b> ${safeProblemLabel}</div>
@@ -1072,17 +1113,7 @@ const initMap = async () => {
       controls: []
     })
 
-    // Place controls safely below top tactical bar (на узких экранах панель занимает две строки)
-    const narrow = window.innerWidth <= 480
-    map.controls.add('zoomControl', {
-      size: 'small',
-      position: { right: 10, top: narrow ? 118 : 72 }
-    })
-    map.controls.add('typeSelector', {
-      position: { right: 10, top: narrow ? 204 : 158 }
-    })
-
-    map.setType('yandex#hybrid')
+    map.setType(mapLayer.value)
 
     map.events.add('boundschange', (e: any) => {
       fetchEvents(e.get('newBounds'))
@@ -1234,8 +1265,20 @@ onUnmounted(() => {
   <div class="map-wrapper">
     <div ref="mapContainer" class="map-container"></div>
 
-    <!-- Top Tactical Bar (season switch + GPS + quick actions) -->
-    <div class="tactical-map-bar">
+    <!-- Compact top capsule: city + season -->
+    <div class="map-top-capsule">
+      <button
+        v-if="!liveRideStore.activeRideId"
+        type="button"
+        class="city-pill-btn"
+        :class="{ active: showCityPicker }"
+        :title="selectedCity ? selectedCity.name : 'Выбрать город'"
+        @click="openCityPicker"
+      >
+        <MapPin :size="17" :stroke-width="1.85" />
+        <span class="city-pill-name">{{ selectedCity?.name || 'Выбрать город' }}</span>
+        <ChevronDown :size="15" :stroke-width="1.85" class="city-chevron" :class="{ open: showCityPicker }" />
+      </button>
       <div class="season-segmented">
         <button
           class="seg-btn"
@@ -1243,7 +1286,8 @@ onUnmounted(() => {
           title="Лето: Эндуро / Мото / Вело / Ролики"
           @click="setSeason('enduro')"
         >
-          ☀️ Лето
+          <Sun :size="16" :stroke-width="1.85" />
+          <span>Лето</span>
         </button>
         <button
           class="seg-btn"
@@ -1251,47 +1295,13 @@ onUnmounted(() => {
           title="Зима: Снегоходы / Дрифт / Борд / Лыжи"
           @click="setSeason('snowmobile')"
         >
-          ❄️ Зима
+          <Snowflake :size="16" :stroke-width="1.85" />
+          <span>Зима</span>
         </button>
-      </div>
-
-      <div class="bar-actions">
-        <button
-          class="tac-icon-btn"
-          :disabled="gpsBusy"
-          @click="centerOnMyGps"
-          title="Моё местоположение"
-        >
-          {{ gpsBusy ? '…' : '🎯' }}
-        </button>
-        <button
-          class="tac-company-btn"
-          :class="{ active: isLookingForCompany }"
-          @click="toggleCompanyPopover"
-          title="Ищу компанию на покатушку"
-        >
-          🤝 <span class="company-btn-text">{{ isLookingForCompany ? 'Ищу!' : 'Компания' }}</span>
-        </button>
-        <button class="tac-action-btn" @click="openCreateSpot">+ Спот</button>
-        <button class="tac-action-btn quick tac-quick-btn" title="Быстрый выезд" @click="openQuickRide">
-          <span class="quick-btn-icon">⚡</span><span class="quick-btn-text">Выезд</span>
-        </button>
-        <button class="tac-action-btn primary" @click="goToNewRide">+ Рейд</button>
       </div>
     </div>
 
     <!-- City Picker -->
-    <button
-      v-if="!liveRideStore.activeRideId"
-      type="button"
-      class="city-pill-btn"
-      :class="{ active: showCityPicker }"
-      :title="selectedCity ? selectedCity.name : 'Выбрать город'"
-      @click="openCityPicker"
-    >
-      📍 <span class="city-pill-name">{{ selectedCity?.name || 'Выбрать город' }}</span>
-    </button>
-
     <div v-if="showCityPicker" class="city-picker-panel">
       <div class="city-picker-head">
         <input
@@ -1300,10 +1310,12 @@ onUnmounted(() => {
           placeholder="Поиск города..."
           maxlength="60"
         />
-        <button type="button" class="close-form-btn" @click="showCityPicker = false">✕</button>
+        <button type="button" class="close-form-btn" aria-label="Закрыть выбор города" @click="showCityPicker = false">
+          <X :size="18" :stroke-width="1.85" />
+        </button>
       </div>
       <button type="button" class="city-option-btn city-gps-option" @click="centerOnMyGpsAndClosePicker">
-        🎯 Моё местоположение
+        <LocateFixed :size="17" :stroke-width="1.85" /> Моё местоположение
       </button>
       <div v-if="citiesLoading" class="city-loading">Загрузка городов...</div>
       <div v-else class="city-results">
@@ -1316,17 +1328,62 @@ onUnmounted(() => {
           @click="selectCity(city)"
         >
           <span>{{ city.name }}</span>
-          <small>{{ city.regionName }}</small>
+          <small v-if="city.regionName && city.regionName !== city.name">{{ city.regionName }}</small>
         </button>
         <div v-if="cityResults.length === 0" class="city-empty">Город не найден</div>
       </div>
     </div>
 
+    <!-- Dark floating map controls -->
+    <div class="map-controls" @click.stop>
+      <button type="button" class="map-control-btn" aria-label="Приблизить" @click="zoomIn">
+        <Plus :size="19" :stroke-width="1.85" />
+      </button>
+      <button type="button" class="map-control-btn" aria-label="Отдалить" @click="zoomOut">
+        <Minus :size="19" :stroke-width="1.85" />
+      </button>
+      <div class="map-layer-wrap">
+        <button
+          type="button"
+          class="map-control-btn"
+          :class="{ active: showLayerMenu }"
+          aria-label="Слой карты"
+          @click="toggleLayerMenu"
+        >
+          <Layers :size="18" :stroke-width="1.85" />
+        </button>
+        <div v-if="showLayerMenu" class="layer-menu">
+          <button
+            v-for="layer in layerOptions"
+            :key="layer.id"
+            type="button"
+            class="layer-option"
+            :class="{ active: mapLayer === layer.id }"
+            @click="setMapLayer(layer.id)"
+          >
+            <span>{{ layer.label }}</span>
+            <Check v-if="mapLayer === layer.id" :size="15" :stroke-width="1.85" />
+          </button>
+        </div>
+      </div>
+      <button
+        type="button"
+        class="map-control-btn"
+        :disabled="gpsBusy"
+        aria-label="Моё местоположение"
+        @click="locateMe"
+      >
+        <LocateFixed :size="18" :stroke-width="1.85" />
+      </button>
+    </div>
+
     <!-- Looking for Company Popover -->
     <div v-if="showCompanyPopover" class="company-popover">
       <div class="form-header">
-        <h3>🤝 Ищу компанию</h3>
-        <button class="close-form-btn" @click="showCompanyPopover = false">✕</button>
+        <h3><Handshake :size="18" :stroke-width="1.85" /> Ищу компанию</h3>
+        <button class="close-form-btn" aria-label="Закрыть" @click="showCompanyPopover = false">
+          <X :size="18" :stroke-width="1.85" />
+        </button>
       </div>
       <p class="company-hint">
         Покажем на карте, что ты катаешься и не против компании. Сразу подсветим райдеров рядом с таким же статусом!
@@ -1351,19 +1408,21 @@ onUnmounted(() => {
           :disabled="savingCompany"
           @click="toggleCompanyMode(true)"
         >
-          {{ savingCompany ? 'Сохраняем...' : (isLookingForCompany ? 'Обновить метку' : '🤝 Включить на 4 часа') }}
+          {{ savingCompany ? 'Сохраняем...' : (isLookingForCompany ? 'Обновить метку' : 'Включить на 4 часа') }}
         </button>
       </div>
     </div>
 
     <!-- Nearby Looking For Company Matches Banner -->
     <div v-if="showCompanyBanner && nearbyCompanyMatches.length > 0 && !liveRideStore.activeRideId" class="company-match-banner">
-      <span>
-        🤝 Рядом ещё <strong>{{ nearbyCompanyMatches.length }}</strong> райдер(ов) тоже ищут компанию!
+      <span class="company-banner-text">
+        <Handshake :size="17" :stroke-width="1.85" /> Рядом ещё <strong>{{ nearbyCompanyMatches.length }}</strong> райдер(ов) тоже ищут компанию!
       </span>
       <div class="company-banner-actions">
         <button class="banner-show-btn" @click="showNearbyCompanyInSheet">Показать</button>
-        <button class="banner-close-btn" @click="showCompanyBanner = false">✕</button>
+        <button class="banner-close-btn" aria-label="Скрыть" @click="showCompanyBanner = false">
+          <X :size="16" :stroke-width="1.85" />
+        </button>
       </div>
     </div>
 
@@ -1374,7 +1433,9 @@ onUnmounted(() => {
         <div class="live-hud-info">
           <span class="live-hud-title">{{ liveRideStore.activeRideTitle }}</span>
           <span class="live-hud-stats">
-            ⚡ {{ Math.round(liveRideStore.mySpeedKmh) }} км/ч · 📏 {{ liveRideStore.myDistanceKm.toFixed(1) }} км · 👥 {{ liveRideStore.liveCount }}
+            <span class="hud-stat"><Gauge :size="13" :stroke-width="1.85" /> {{ Math.round(liveRideStore.mySpeedKmh) }} км/ч</span>
+            <span class="hud-stat"><Route :size="13" :stroke-width="1.85" /> {{ liveRideStore.myDistanceKm.toFixed(1) }} км</span>
+            <span class="hud-stat"><Users :size="13" :stroke-width="1.85" /> {{ liveRideStore.liveCount }}</span>
             <span v-if="liveRideStore.gpsError" class="hud-err">· {{ liveRideStore.gpsError }}</span>
           </span>
         </div>
@@ -1387,24 +1448,30 @@ onUnmounted(() => {
           :disabled="liveRideStore.savingTrack"
           @click="saveAndStopLive"
         >
-          💾 GPX
+          <Save :size="14" :stroke-width="1.85" /> GPX
         </button>
-        <button class="hud-btn stop" @click="stopLiveOnly">⏹</button>
+        <button class="hud-btn stop" aria-label="Остановить Live" @click="stopLiveOnly">
+          <Square :size="14" :stroke-width="1.85" />
+        </button>
       </div>
     </div>
 
-    <!-- Quick Ride («⚡ Быстрый выезд») Modal Panel -->
+    <!-- Quick Ride («Быстрый выезд») Modal Panel -->
     <div v-if="showQuickRide" class="quick-ride-panel" data-testid="quick-ride-modal">
       <div class="form-header">
-        <h3>⚡ Быстрый выезд</h3>
-        <button class="close-form-btn" type="button" @click="closeQuickRide">✕</button>
+        <h3><Zap :size="18" :stroke-width="1.85" /> Быстрый выезд</h3>
+        <button class="close-form-btn" type="button" aria-label="Закрыть" @click="closeQuickRide">
+          <X :size="18" :stroke-width="1.85" />
+        </button>
       </div>
 
       <div class="quick-step-block">
         <div class="quick-step-title">1. Точка сбора</div>
         <div class="quick-point-row">
           <span class="quick-point-coords">{{ quickLat.toFixed(5) }}, {{ quickLng.toFixed(5) }}</span>
-          <button type="button" class="quick-gps-btn" @click="useQuickGps">🎯 GPS</button>
+          <button type="button" class="quick-gps-btn" @click="useQuickGps">
+            <LocateFixed :size="15" :stroke-width="1.85" /> GPS
+          </button>
         </div>
         <div class="quick-hint">По умолчанию — центр карты. Кликните по карте, чтобы перенести точку сбора.</div>
       </div>
@@ -1448,21 +1515,29 @@ onUnmounted(() => {
         />
       </div>
 
-      <div v-if="quickError" class="form-error">⚠️ {{ quickError }}</div>
+      <div v-if="quickError" class="form-error"><AlertTriangle :size="15" :stroke-width="1.85" /> {{ quickError }}</div>
 
       <div class="form-actions">
         <button type="button" class="btn-secondary" :disabled="quickSubmitting" @click="closeQuickRide">Отмена</button>
         <button type="button" class="btn-primary quick-submit-btn" :disabled="quickSubmitting" @click="submitQuickRide">
-          {{ quickSubmitting ? 'Создаём...' : '⚡ Создать выезд' }}
+          <Zap :size="16" :stroke-width="1.85" />
+          {{ quickSubmitting ? 'Создаём...' : 'Создать выезд' }}
         </button>
       </div>
+
+      <router-link to="/rides/new" class="quick-full-link" @click="showQuickRide = false">
+        Создать полную покатушку
+        <ChevronRight :size="16" :stroke-width="1.85" />
+      </router-link>
     </div>
 
     <!-- Create Spot Modal Panel -->
     <div v-if="showCreateForm" class="create-form">
       <div class="form-header">
-        <h3>📍 Новый спот</h3>
-        <button class="close-form-btn" @click="showCreateForm = false">✕</button>
+        <h3><MapPin :size="18" :stroke-width="1.85" /> Новый спот</h3>
+        <button class="close-form-btn" aria-label="Закрыть" @click="showCreateForm = false">
+          <X :size="18" :stroke-width="1.85" />
+        </button>
       </div>
 
       <input v-model="newTitle" placeholder="Название спота..." class="input-field" />
@@ -1484,13 +1559,13 @@ onUnmounted(() => {
       <div class="form-group">
         <label class="field-label">Сезонность</label>
         <select v-model="newSeason" class="input-field">
-          <option :value="1">☀️ Лето (Эндуро / Мото / Вело / Ролики)</option>
-          <option :value="2">❄️ Зима (Снегоходы / Дрифт / Борд / Лыжи)</option>
+          <option :value="1">Лето (Эндуро / Мото / Вело / Ролики)</option>
+          <option :value="2">Зима (Снегоходы / Дрифт / Борд / Лыжи)</option>
           <option :value="3">Всесезон</option>
         </select>
       </div>
 
-      <div v-if="createError" class="form-error">⚠️ {{ createError }}</div>
+      <div v-if="createError" class="form-error"><AlertTriangle :size="15" :stroke-width="1.85" /> {{ createError }}</div>
 
       <div class="form-actions">
         <button @click="showCreateForm = false" class="btn-secondary" :disabled="creatingSpot">Отмена</button>
@@ -1509,45 +1584,43 @@ onUnmounted(() => {
     >
       <div class="sheet-peek" @click="toggleSheet">
         <div class="sheet-handle"></div>
-        <div class="sheet-summary-row">
-          <div class="summary-chips">
-            <button
-              class="summary-chip"
-              :class="{ active: sheetExpanded && activeTab === 'rides' }"
-              @click.stop="openSheetTab('rides')"
-            >
-              🏍️ <strong>{{ filteredRides.length }}</strong>
-            </button>
-            <button
-              class="summary-chip"
-              :class="{ active: sheetExpanded && activeTab === 'spots' }"
-              @click.stop="openSheetTab('spots')"
-            >
-              📍 <strong>{{ spots.length }}</strong>
-            </button>
-            <button
-              class="summary-chip"
-              :class="{
-                active: sheetExpanded && activeTab === 'riders',
-                'company-alert': lookingCount > 0
-              }"
-              @click.stop="openSheetTab('riders')"
-            >
-              {{ lookingCount > 0 ? '🤝' : '👥' }} <strong>{{ visibleActiveRiders.length }}</strong>
-            </button>
-            <button
-              class="summary-chip sos-chip"
-              :class="{
-                active: sheetExpanded && activeTab === 'sos',
-                alert: appStore.activeSosSignals.length > 0
-              }"
-              @click.stop="openSheetTab('sos')"
-            >
-              🚨 <strong>{{ appStore.activeSosSignals.length }}</strong>
-            </button>
-          </div>
-          <button class="sheet-chevron" type="button" :aria-label="sheetExpanded ? 'Свернуть' : 'Развернуть'">
-            {{ sheetExpanded ? '▼' : '▲' }}
+        <div class="sheet-actions-row" @click.stop>
+          <button
+            type="button"
+            class="sheet-action-btn company"
+            :class="{ active: isLookingForCompany }"
+            title="Ищу компанию"
+            @click="toggleCompanyPopover"
+          >
+            <Handshake :size="16" :stroke-width="1.85" />
+            <span>Ищу компанию</span>
+          </button>
+          <button
+            type="button"
+            class="sheet-action-btn"
+            title="Быстрый выезд"
+            @click="openQuickRide"
+          >
+            <Zap :size="16" :stroke-width="1.85" />
+            <span>+ Выезд</span>
+          </button>
+          <button
+            type="button"
+            class="sheet-action-btn"
+            title="Добавить спот"
+            @click="openCreateSpot"
+          >
+            <MapPin :size="16" :stroke-width="1.85" />
+            <span>+ Спот</span>
+          </button>
+          <button
+            class="sheet-chevron"
+            type="button"
+            :aria-label="sheetExpanded ? 'Свернуть' : 'Развернуть'"
+            @click.stop="toggleSheet"
+          >
+            <ChevronDown v-if="sheetExpanded" :size="18" :stroke-width="1.85" />
+            <ChevronUp v-else :size="18" :stroke-width="1.85" />
           </button>
         </div>
       </div>
@@ -1555,16 +1628,16 @@ onUnmounted(() => {
       <div v-if="sheetExpanded" class="sheet-body">
         <div class="sheet-tabs">
           <button :class="{ active: activeTab === 'rides' }" @click="activeTab = 'rides'">
-            Покатушки ({{ filteredRides.length }})
+            <span>Покатушки</span><span class="tab-count">{{ filteredRides.length }}</span>
           </button>
           <button :class="{ active: activeTab === 'spots' }" @click="activeTab = 'spots'">
-            Споты ({{ spots.length }})
+            <span>Споты</span><span class="tab-count">{{ spots.length }}</span>
           </button>
           <button :class="{ active: activeTab === 'riders' }" @click="activeTab = 'riders'">
-            Райдеры ({{ visibleActiveRiders.length }})
+            <span>Райдеры</span><span class="tab-count">{{ visibleActiveRiders.length }}</span>
           </button>
           <button :class="['sos-tab', { active: activeTab === 'sos' }]" @click="activeTab = 'sos'">
-            SOS ({{ appStore.activeSosSignals.length }})
+            <span>SOS</span><span class="tab-count">{{ appStore.activeSosSignals.length }}</span>
           </button>
         </div>
 
@@ -1651,7 +1724,7 @@ onUnmounted(() => {
                   class="empty-cta quick-cta"
                   @click="openQuickRide"
                 >
-                  ⚡ Быстрый выезд
+                  <Zap :size="15" :stroke-width="1.85" /> Быстрый выезд
                 </button>
                 <router-link v-else to="/auth/login" class="empty-cta">
                   Войти и создать
@@ -1669,7 +1742,7 @@ onUnmounted(() => {
                 <span class="item-title">{{ ride.title }}</span>
                 <span class="item-badge">{{ complexityLabels[ride.complexity] || 'Рейд' }}</span>
               </div>
-              <div class="item-meta">🗓️ {{ formatRideDate(ride.eventDate) }}</div>
+              <div class="item-meta"><CalendarDays :size="14" :stroke-width="1.85" /> {{ formatRideDate(ride.eventDate) }}</div>
               <div v-if="ride.description" class="item-desc">{{ ride.description }}</div>
             </div>
           </template>
@@ -1689,7 +1762,7 @@ onUnmounted(() => {
               @click="focusOnMap(spot.latitude, spot.longitude, 15)"
             >
               <div class="item-top">
-                <span class="item-title">📍 {{ spot.title }}</span>
+                <span class="item-title"><MapPin :size="15" :stroke-width="1.85" /> {{ spot.title }}</span>
                 <span class="item-badge">{{ complexityLabels[spot.complexity] || 'Спот' }}</span>
               </div>
               <div v-if="spot.description" class="item-desc">{{ spot.description }}</div>
@@ -1699,7 +1772,8 @@ onUnmounted(() => {
                   :disabled="removingSpotId === spot.id"
                   @click.stop="deleteSpot(spot)"
                 >
-                  {{ removingSpotId === spot.id ? 'Удаляем...' : '🗑 Удалить спот' }}
+                  <Trash2 :size="14" :stroke-width="1.85" />
+                  {{ removingSpotId === spot.id ? 'Удаляем...' : 'Удалить спот' }}
                 </button>
               </div>
             </div>
@@ -1714,7 +1788,7 @@ onUnmounted(() => {
                 :class="{ active: onlyLookingCompany }"
                 @click="onlyLookingCompany = !onlyLookingCompany"
               >
-                🤝 Только ищут компанию ({{ lookingCount }})
+                <Handshake :size="15" :stroke-width="1.85" /> Только ищут компанию ({{ lookingCount }})
               </button>
             </div>
             <div
@@ -1732,11 +1806,12 @@ onUnmounted(() => {
                 @click="focusOnMap(lr.latitude, lr.longitude, 15)"
               >
                 <div class="item-top">
-                  <span class="item-title">🟢 @{{ lr.username }}</span>
+                  <span class="item-title"><span class="live-dot"></span> @{{ lr.username }}</span>
                   <span class="item-badge live-badge">{{ Math.round(lr.speedKmh || 0) }} км/ч · LIVE</span>
                 </div>
                 <div class="item-meta">
-                  {{ lr.vehicleName ? `🏍️ ${lr.vehicleName}` : 'В колонне активного рейда' }}
+                  <Bike v-if="lr.vehicleName" :size="14" :stroke-width="1.85" />
+                  {{ lr.vehicleName || 'В колонне активного рейда' }}
                 </div>
               </div>
             </template>
@@ -1748,13 +1823,17 @@ onUnmounted(() => {
               @click="focusOnMap(rider.latitude, rider.longitude, 14)"
             >
               <div class="item-top">
-                <span class="item-title">{{ rider.isLookingForCompany ? '🤝 ' : '' }}@{{ rider.username }}</span>
+                <span class="item-title">
+                  <Handshake v-if="rider.isLookingForCompany" :size="15" :stroke-width="1.85" />
+                  @{{ rider.username }}
+                </span>
                 <span class="item-badge" :class="rider.isLookingForCompany ? 'company-badge' : 'online'">
                   {{ rider.isLookingForCompany ? 'Ищу компанию' : 'В сети' }}
                 </span>
               </div>
               <div class="item-meta">
-                {{ rider.vehicleName ? `🏍️ ${rider.vehicleName}` : 'Техника не указана' }}
+                <Bike :size="14" :stroke-width="1.85" />
+                {{ rider.vehicleName || 'Техника не указана' }}
               </div>
               <div v-if="rider.lookingForCompanyNote" class="item-desc">«{{ rider.lookingForCompanyNote }}»</div>
               <div
@@ -1769,7 +1848,8 @@ onUnmounted(() => {
                   :disabled="joiningUserId === rider.userId"
                   @click.stop="joinCompanyWithRider(rider)"
                 >
-                  {{ joiningUserId === rider.userId ? 'Отправка...' : '🤝 Присоединиться' }}
+                  <Handshake v-if="joiningUserId !== rider.userId" :size="14" :stroke-width="1.85" />
+                  {{ joiningUserId === rider.userId ? 'Отправка...' : 'Присоединиться' }}
                 </button>
               </div>
             </div>
@@ -1780,7 +1860,7 @@ onUnmounted(() => {
             <div v-if="appStore.activeSosSignals.length === 0" class="empty-state">
               <p>Активных сигналов бедствия нет. Всё спокойно.</p>
               <button class="empty-cta sos-cta" @click="appStore.showSosModal = true">
-                🚨 Открыть SOS
+                <ShieldAlert :size="15" :stroke-width="1.85" /> Открыть SOS
               </button>
             </div>
             <div
@@ -1789,7 +1869,7 @@ onUnmounted(() => {
               class="tac-item-card sos-item-card"
             >
               <div class="item-top">
-                <span class="item-title">🚨 @{{ sos.username }}</span>
+                <span class="item-title"><ShieldAlert :size="15" :stroke-width="1.85" /> @{{ sos.username }}</span>
                 <span class="item-badge sos-badge">{{ sos.problemLabel }}</span>
               </div>
               <div class="item-desc">{{ sos.message }}</div>
@@ -1803,7 +1883,7 @@ onUnmounted(() => {
                   rel="noopener"
                   class="mini-btn route"
                 >
-                  Маршрут →
+                  <Navigation :size="14" :stroke-width="1.85" /> Маршрут
                 </a>
               </div>
             </div>
@@ -1825,8 +1905,10 @@ onUnmounted(() => {
     <teleport to="body">
       <div v-if="guestPromptMessage" class="guest-prompt-backdrop" @click.self="guestPromptMessage = ''">
         <div class="guest-prompt-card" role="dialog" aria-modal="true" aria-label="Вход на сайт">
-          <button class="guest-prompt-close" type="button" aria-label="Закрыть" @click="guestPromptMessage = ''">✕</button>
-          <div class="guest-prompt-icon">🏍️</div>
+          <button class="guest-prompt-close" type="button" aria-label="Закрыть" @click="guestPromptMessage = ''">
+            <X :size="18" :stroke-width="1.85" />
+          </button>
+          <div class="guest-prompt-icon"><Bike :size="30" :stroke-width="1.85" /></div>
           <h3>Войдите, чтобы продолжить</h3>
           <p>{{ guestPromptMessage }}</p>
           <div class="guest-prompt-actions">
@@ -3105,5 +3187,531 @@ onUnmounted(() => {
     max-height: calc(100% - 190px);
     overflow-y: auto;
   }
+}
+
+/* ===== UI v2: clean map hero ===== */
+.map-top-capsule {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  z-index: 960;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.map-top-capsule > * {
+  pointer-events: auto;
+}
+
+.map-top-capsule .city-pill-btn {
+  position: static;
+  top: auto;
+  left: auto;
+  z-index: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  max-width: min(58vw, 300px);
+  padding: 0 11px 0 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(17, 21, 29, 0.96);
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
+}
+
+.map-top-capsule .city-pill-btn > svg:first-child {
+  color: var(--accent-primary);
+  flex-shrink: 0;
+}
+
+.map-top-capsule .city-pill-btn:hover,
+.map-top-capsule .city-pill-btn.active {
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.city-chevron {
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition: transform 0.18s ease;
+}
+
+.city-chevron.open {
+  transform: rotate(180deg);
+}
+
+.map-top-capsule .season-segmented {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(17, 21, 29, 0.96);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
+  flex-shrink: 0;
+}
+
+.map-top-capsule .seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.map-top-capsule .seg-btn.active {
+  background: var(--accent-primary);
+  color: #fff;
+}
+
+/* Dark floating map controls */
+.map-controls {
+  position: absolute;
+  top: 66px;
+  right: 12px;
+  z-index: 955;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.map-control-btn {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(17, 21, 29, 0.96);
+  color: var(--text-secondary);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.map-control-btn:hover:not(:disabled) {
+  background: var(--bg-surface-elevated);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.map-control-btn.active {
+  color: var(--accent-primary);
+  border-color: rgba(255, 90, 31, 0.45);
+}
+
+.map-control-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.map-layer-wrap { position: relative; }
+
+.layer-menu {
+  position: absolute;
+  top: 0;
+  right: 48px;
+  min-width: 132px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-radius: 12px;
+  border: var(--border-strong);
+  background: var(--bg-card);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  z-index: 1300;
+}
+
+.layer-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.layer-option:hover { background: rgba(255, 255, 255, 0.05); color: #fff; }
+.layer-option.active { background: rgba(255, 90, 31, 0.12); color: #fff; }
+.layer-option.active svg { color: var(--accent-primary); }
+
+/* Bottom sheet v2 */
+.map-bottom-sheet {
+  background: #10141c;
+  border: var(--border-glass);
+  border-radius: 16px;
+  box-shadow: 0 -12px 30px rgba(0, 0, 0, 0.45);
+}
+
+.sheet-peek { padding: 8px 10px 10px; }
+.sheet-handle { margin: 0 auto 8px auto; background: rgba(255, 255, 255, 0.2); }
+
+.sheet-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.sheet-actions-row::-webkit-scrollbar { display: none; }
+
+.sheet-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: var(--border-glass);
+  background: var(--bg-surface-elevated);
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.sheet-action-btn svg { color: var(--text-muted); flex-shrink: 0; }
+.sheet-action-btn:hover { color: #fff; border-color: rgba(255, 255, 255, 0.18); }
+
+.sheet-action-btn.company {
+  border-color: rgba(16, 185, 129, 0.32);
+  background: rgba(16, 185, 129, 0.1);
+  color: #6ee7b7;
+}
+
+.sheet-action-btn.company svg { color: #6ee7b7; }
+
+.sheet-action-btn.company.active {
+  background: #10b981;
+  border-color: #10b981;
+  color: #052e1f;
+  box-shadow: 0 0 14px rgba(16, 185, 129, 0.25);
+}
+
+.sheet-action-btn.company.active svg { color: #052e1f; }
+
+.sheet-chevron {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 10px;
+  border: var(--border-glass);
+  background: var(--bg-surface-elevated);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.sheet-body {
+  border-top: var(--border-glass);
+  max-height: min(48vh, 430px);
+}
+
+.sheet-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 8px 6px;
+  background: #0c1016;
+  border-bottom: var(--border-glass);
+}
+
+.sheet-tabs button {
+  flex: 1 1 0;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 8px 4px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-secondary);
+  font-size: 0.66rem;
+  font-weight: 600;
+}
+
+.sheet-tabs button.active {
+  background: var(--bg-surface-elevated);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.sheet-tabs button.active .tab-count {
+  background: rgba(255, 90, 31, 0.18);
+  color: #fff;
+}
+
+.sheet-tabs button.sos-tab.active {
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #fca5a5;
+}
+
+.sheet-tabs button.sos-tab.active .tab-count {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+}
+
+.sheet-list {
+  padding: 10px 10px calc(20px + env(safe-area-inset-bottom));
+}
+
+.item-title { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.item-meta { display: flex; align-items: center; gap: 6px; }
+.item-title svg, .item-meta svg { flex-shrink: 0; color: var(--text-muted); }
+.item-title svg { color: var(--accent-primary); }
+
+.mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.empty-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.form-header h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.form-header .close-form-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+}
+
+.form-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.quick-ride-panel .btn-primary,
+.quick-submit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.quick-full-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 40px;
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: var(--border-glass);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.quick-full-link:hover { color: var(--accent-primary); }
+
+.quick-gps-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.live-hud-stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hud-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hud-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 8px;
+}
+
+.live-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 8px #10b981;
+}
+
+.company-banner-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.company-banner-text svg { flex-shrink: 0; color: #6ee7b7; }
+
+.banner-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.guest-prompt-icon {
+  display: flex;
+  justify-content: center;
+  color: var(--accent-primary);
+  line-height: 1;
+  margin-bottom: 10px;
+}
+
+.guest-prompt-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.city-gps-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.live-hud-bar { top: 64px; }
+
+.city-picker-panel,
+.company-popover,
+.quick-ride-panel,
+.create-form {
+  top: 64px;
+  max-height: calc(100% - 150px);
+}
+
+.city-picker-panel {
+  overflow-y: auto;
+}
+
+@media (max-width: 768px) {
+  .map-top-capsule {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+  }
+
+  .map-top-capsule .city-pill-btn {
+    height: 40px;
+    padding: 0 10px;
+    font-size: 0.78rem;
+    max-width: calc(100% - 146px);
+  }
+
+  .map-top-capsule .seg-btn {
+    height: 34px;
+    padding: 0 8px;
+    font-size: 0.72rem;
+  }
+
+  .map-controls {
+    top: 58px;
+    right: 10px;
+  }
+
+  .map-control-btn {
+    width: 42px;
+    height: 42px;
+  }
+
+  .layer-menu { right: 50px; }
+  .layer-option { min-height: 44px; }
+
+  .sheet-action-btn { height: 44px; padding: 0 8px; font-size: 0.72rem; }
+  .sheet-chevron { width: 44px; height: 44px; }
+  .sheet-tabs button { min-height: 44px; padding: 8px 3px; font-size: 0.71rem; }
+  .sheet-body { max-height: min(48vh, 410px); }
+  .map-bottom-sheet { left: 8px; right: 8px; bottom: 8px; }
+
+  .city-picker-panel,
+  .company-popover,
+  .quick-ride-panel,
+  .create-form {
+    top: 60px;
+    left: 8px;
+    right: 8px;
+    max-width: none;
+    max-height: calc(100% - 78px);
+  }
+
+  .live-hud-bar { top: 58px; }
 }
 </style>

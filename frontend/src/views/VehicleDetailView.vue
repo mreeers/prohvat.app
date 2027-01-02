@@ -9,6 +9,7 @@ import TuningConfigEditor from '../components/TuningConfigEditor.vue'
 import { compressImageFile } from '../utils/image'
 import { resolveMediaUrl } from '../config/env'
 import { friendlyApiError } from '../utils/errors'
+import { Search, Bike, Pencil, X, Trash2, AlertTriangle, Paperclip, Check, ClipboardList, BookOpen, Wrench } from 'lucide-vue-next'
 
 const route = useRoute()
 const router = useRouter()
@@ -118,7 +119,7 @@ onMounted(fetchVehicle)
 
     <!-- Error -->
     <div v-else-if="loadError" class="error-state glass-panel">
-        <div style="font-size: 3rem; margin-bottom: 16px;">🔍</div>
+        <div class="state-icon"><Search :size="48" :stroke-width="1.6" /></div>
         <h2>{{ loadError }}</h2>
         <div class="not-found-actions">
           <router-link to="/garage" class="btn-primary">← В гараж</router-link>
@@ -131,7 +132,7 @@ onMounted(fetchVehicle)
       <div class="glass-panel vehicle-header">
         <div class="vehicle-image-col">
           <img v-if="vehicle.imageUrl" :src="resolveMediaUrl(vehicle.imageUrl)" :alt="`${vehicle.brand} ${vehicle.model}`" class="vehicle-img" @error="vehicle.imageUrl = ''" />
-          <div v-else class="vehicle-img-placeholder">🏍️</div>
+          <div v-else class="vehicle-img-placeholder"><Bike :size="54" :stroke-width="1.6" /></div>
         </div>
         <div class="vehicle-info-col">
           <div class="header-top">
@@ -149,13 +150,17 @@ onMounted(fetchVehicle)
           <!-- Owner-only controls -->
           <div v-if="isOwner" class="owner-actions">
             <button class="btn-primary" @click="showLogForm = !showLogForm">
-              {{ showLogForm ? '✕ Отмена' : '📝 Добавить запись в журнал' }}
+              <component :is="showLogForm ? X : Pencil" :size="16" :stroke-width="1.85" />
+              {{ showLogForm ? 'Отмена' : 'Добавить запись в журнал' }}
             </button>
             <button class="btn-danger-outline" :disabled="deleting" @click="deleteVehicle">
-              {{ deleting ? 'Удаление...' : '🗑 Удалить технику' }}
+              <Trash2 :size="16" :stroke-width="1.85" />
+              {{ deleting ? 'Удаление...' : 'Удалить технику' }}
             </button>
           </div>
-          <p v-if="deleteError" class="form-error">⚠️ {{ deleteError }}</p>
+          <p v-if="deleteError" class="form-error">
+            <AlertTriangle :size="15" :stroke-width="1.85" /> {{ deleteError }}
+          </p>
           <div v-if="!authStore.isAuthenticated()" class="guest-hint">
             <router-link :to="{ path: '/auth/login', query: { redirect: route.fullPath } }">Войдите</router-link>, чтобы ставить лайки, комментировать и вести бортжурнал
           </div>
@@ -173,7 +178,7 @@ onMounted(fetchVehicle)
 
       <!-- Add Log Form (owner only) -->
       <div v-if="showLogForm && isOwner" class="glass-panel log-form">
-        <h3>📝 Новая запись в журнал</h3>
+        <h3><Pencil :size="18" :stroke-width="1.85" /> Новая запись в журнал</h3>
         <div class="form-group">
           <label>Заголовок <span class="required">*</span></label>
           <input v-model="logTitle" type="text" placeholder="Например: Замена масла, 5000 км" class="input-field" />
@@ -189,23 +194,31 @@ onMounted(fetchVehicle)
         <div class="form-group">
           <label>Фотографии</label>
           <input type="file" multiple accept="image/*" @change="handleFileChange" class="file-input" />
-          <span v-if="selectedFiles.length" class="file-hint">📎 {{ selectedFiles.length }} файл(ов) выбрано</span>
+          <span v-if="selectedFiles.length" class="file-hint">
+            <Paperclip :size="14" :stroke-width="1.85" /> {{ selectedFiles.length }} файл(ов) выбрано
+          </span>
         </div>
-        <div v-if="logError" class="form-error">⚠️ {{ logError }}</div>
+        <div v-if="logError" class="form-error">
+          <AlertTriangle :size="15" :stroke-width="1.85" /> {{ logError }}
+        </div>
         <div class="form-actions">
           <button class="btn-secondary" :disabled="submittingLog" @click="showLogForm = false">Отмена</button>
           <button class="btn-primary" @click="submitLog" :disabled="submittingLog">
-            {{ submittingLog ? 'Сохранение...' : '✓ Сохранить' }}
+            <Check :size="15" :stroke-width="1.85" />
+            {{ submittingLog ? 'Сохранение...' : 'Сохранить' }}
           </button>
         </div>
       </div>
 
       <!-- Logbook -->
       <div class="logbook-section">
-        <h2 class="section-title">📋 Бортжурнал <span class="log-count">({{ vehicle.logs?.length || 0 }})</span></h2>
+        <h2 class="section-title">
+          <ClipboardList :size="21" :stroke-width="1.85" /> Бортжурнал
+          <span class="log-count">({{ vehicle.logs?.length || 0 }})</span>
+        </h2>
 
         <div v-if="!vehicle.logs || vehicle.logs.length === 0" class="empty-logs glass-panel">
-          <div style="font-size: 2.5rem; margin-bottom: 12px;">📖</div>
+          <div class="state-icon"><BookOpen :size="40" :stroke-width="1.6" /></div>
           <p>{{ isOwner ? 'Журнал пуст. Добавьте первую запись!' : 'В журнале пока нет записей.' }}</p>
         </div>
 
@@ -215,7 +228,9 @@ onMounted(fetchVehicle)
               <h3 class="log-title">{{ log.title }}</h3>
               <div class="log-meta">
                 <span class="log-date">{{ formatDate(log.createdAt) }}</span>
-                <span class="log-metrics">🔧 {{ log.metricsValue }} км/мч</span>
+                <span class="log-metrics">
+                  <Wrench :size="13" :stroke-width="1.85" /> {{ log.metricsValue }} км/мч
+                </span>
               </div>
             </div>
             <p v-if="log.content" class="log-content">{{ log.content }}</p>
@@ -277,8 +292,32 @@ onMounted(fetchVehicle)
 .vehicle-img-placeholder {
   width: 200px; height: 150px; border-radius: 12px;
   background: rgba(255,255,255,0.05); display: flex; align-items: center; justify-content: center;
-  font-size: 4rem; border: 2px dashed rgba(255,255,255,0.1);
+  color: var(--text-muted); border: 2px dashed rgba(255,255,255,0.1);
 }
+
+.state-icon {
+  display: flex;
+  justify-content: center;
+  color: var(--text-muted);
+  margin-bottom: 16px;
+}
+
+.empty-logs .state-icon { margin-bottom: 12px; }
+
+.form-error,
+.file-hint,
+.section-title,
+.log-metrics,
+.log-form h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.file-hint { display: inline-flex; }
+
+.form-error, .section-title { flex-wrap: wrap; }
+.log-form h3 { color: var(--accent-primary); }
 .vehicle-info-col { flex: 1; }
 .header-top {
   display: flex;
@@ -364,9 +403,18 @@ onMounted(fetchVehicle)
 .log-img:hover { transform: scale(1.05); }
 
 /* Buttons */
+.btn-primary,
+.btn-secondary,
+.btn-danger-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
 .btn-primary {
-  background: var(--accent-primary); color: white; border: none;
-  padding: 10px 20px; border-radius: 8px; cursor: pointer; font-weight: 600;
+  background: var(--accent-primary); color: #11151d; border: none;
+  padding: 10px 20px; border-radius: 8px; cursor: pointer; font-weight: 700;
   transition: opacity 0.2s; font-size: 0.9rem;
 }
 .btn-primary:hover:not(:disabled) { opacity: 0.85; }

@@ -8,6 +8,30 @@ import { compressImageFile } from '../utils/image'
 import { resolveMediaUrl } from '../config/env'
 import { friendlyApiError } from '../utils/errors'
 import { complexityLabel, complexityColor, formatDateTimeRu } from '../utils/format'
+import {
+  Check,
+  Camera,
+  MapPin,
+  Pencil,
+  MessageSquare,
+  UserPlus,
+  UserMinus,
+  Clock,
+  CalendarDays,
+  Flag,
+  Ban,
+  X,
+  AlertTriangle,
+  Save,
+  Bike,
+  Wrench,
+  Users,
+  Trophy,
+  Medal,
+  Lock,
+  Tag,
+  Search
+} from 'lucide-vue-next'
 
 const route = useRoute()
 const router = useRouter()
@@ -324,7 +348,9 @@ onUnmounted(() => {
   </div>
   <div v-else-if="profile" class="profile-container">
     <!-- Success Toast -->
-    <div v-if="saveSuccess" class="toast-success">✓ Профиль обновлён</div>
+    <div v-if="saveSuccess" class="toast-success">
+      <Check :size="16" :stroke-width="1.85" /> Профиль обновлён
+    </div>
 
     <!-- Profile Header Card -->
     <div class="glass-panel profile-header">
@@ -333,7 +359,7 @@ onUnmounted(() => {
           <img v-if="profile.avatarUrl" :src="resolveAvatar(profile.avatarUrl)" alt="Аватар" class="avatar" @error="profile.avatarUrl = ''" />
           <div v-else class="avatar-placeholder">{{ profile.name?.charAt(0) || '?' }}</div>
           <label v-if="isEditing" class="avatar-edit-btn" title="Изменить фото">
-            📷
+            <Camera :size="18" :stroke-width="1.85" />
             <input type="file" @change="handleAvatarChange" accept="image/*" class="hidden-file-input" />
           </label>
         </div>
@@ -346,7 +372,7 @@ onUnmounted(() => {
             <span class="username-badge">@{{ profile.username }}</span>
           </div>
           <p v-if="profile.cityName" class="city-tag">
-            <span class="city-pin">📍</span> {{ profile.cityName }}
+            <span class="city-pin"><MapPin :size="15" :stroke-width="1.85" /></span> {{ profile.cityName }}
           </p>
           <p class="bio-text">{{ profile.bio || 'Нет информации о себе.' }}</p>
           
@@ -362,24 +388,35 @@ onUnmounted(() => {
           </div>
 
           <div class="profile-actions">
-            <button v-if="isOwner" @click="isEditing = true" class="btn-edit">✏️ Редактировать профиль</button>
+            <button v-if="isOwner" @click="isEditing = true" class="btn-edit">
+              <Pencil :size="15" :stroke-width="1.85" /> Редактировать профиль
+            </button>
             <template v-else-if="authStore.isAuthenticated()">
-              <button @click="startDirectMessage" class="btn-primary">💬 Написать</button>
+              <button @click="startDirectMessage" class="btn-primary">
+                <MessageSquare :size="15" :stroke-width="1.85" /> Написать
+              </button>
               <button v-if="!isFriend && !isPendingFriend" @click="addFriend" class="btn-secondary" :disabled="addingFriend || removingFriend">
-                {{ addingFriend ? 'Отправка...' : '➕ В друзья' }}
+                <UserPlus :size="15" :stroke-width="1.85" />
+                {{ addingFriend ? 'Отправка...' : 'В друзья' }}
               </button>
               <button v-else-if="isPendingFriend" @click="removeFriend" class="btn-secondary" :disabled="removingFriend" style="color: #ff9800; border-color: #ff9800;">
-                {{ removingFriend ? 'Отмена...' : '⏳ Заявка отправлена' }}
+                <Clock :size="15" :stroke-width="1.85" />
+                {{ removingFriend ? 'Отмена...' : 'Заявка отправлена' }}
               </button>
               <button v-else @click="removeFriend" class="btn-secondary" :disabled="removingFriend" style="color: #f44336; border-color: #f44336;">
-                {{ removingFriend ? 'Удаление...' : '❌ Удалить из друзей' }}
+                <UserMinus :size="15" :stroke-width="1.85" />
+                {{ removingFriend ? 'Удаление...' : 'Удалить из друзей' }}
               </button>
               <button @click="inviteToRide" class="btn-secondary" :disabled="inviteLoading">
-                {{ inviteLoading ? 'Загрузка...' : '📅 Пригласить' }}
+                <CalendarDays :size="15" :stroke-width="1.85" />
+                {{ inviteLoading ? 'Загрузка...' : 'Пригласить' }}
               </button>
-              <button @click="openReportModal" class="btn-secondary report-btn">🚩 Пожаловаться</button>
+              <button @click="openReportModal" class="btn-secondary report-btn">
+                <Flag :size="15" :stroke-width="1.85" /> Пожаловаться
+              </button>
               <button @click="blockUser" class="btn-danger block-user-btn" :disabled="blockingUser" title="Заблокировать пользователя" aria-label="Заблокировать пользователя">
-                {{ blockingUser ? 'Блокировка...' : '🚫 Заблокировать' }}
+                <Ban :size="15" :stroke-width="1.85" />
+                {{ blockingUser ? 'Блокировка...' : 'Заблокировать' }}
               </button>
             </template>
             <router-link
@@ -404,7 +441,7 @@ onUnmounted(() => {
             </div>
             
             <div class="form-group">
-              <label class="field-label">📍 Ваш город</label>
+              <label class="field-label"><MapPin :size="14" :stroke-width="1.85" /> Ваш город</label>
               <div class="city-selector">
                 <div class="city-input-row">
                   <input 
@@ -413,7 +450,9 @@ onUnmounted(() => {
                     placeholder="Начните вводить название города..." 
                     class="input-field city-input"
                   />
-                  <button v-if="selectedCityId" @click="clearCity" class="clear-city-btn" title="Убрать город">✕</button>
+                  <button v-if="selectedCityId" @click="clearCity" class="clear-city-btn" title="Убрать город">
+                    <X :size="15" :stroke-width="1.85" />
+                  </button>
                 </div>
                 <div v-if="cities.length > 0" class="city-dropdown">
                   <div v-for="city in cities" :key="city.id" @click="selectCity(city)" class="city-option">
@@ -421,7 +460,9 @@ onUnmounted(() => {
                     <span class="city-region-opt">{{ city.regionName }}</span>
                   </div>
                 </div>
-                <p v-if="selectedCityId" class="city-selected-hint">✓ Выбрано: {{ searchCityTerm }}</p>
+                <p v-if="selectedCityId" class="city-selected-hint">
+                  <Check :size="14" :stroke-width="1.85" /> Выбрано: {{ searchCityTerm }}
+                </p>
               </div>
             </div>
 
@@ -437,12 +478,15 @@ onUnmounted(() => {
               </label>
             </div>
 
-            <div v-if="saveError" class="form-error">⚠️ {{ saveError }}</div>
+            <div v-if="saveError" class="form-error">
+              <AlertTriangle :size="15" :stroke-width="1.85" /> {{ saveError }}
+            </div>
 
             <div class="edit-actions">
               <button @click="isEditing = false" class="btn-secondary" :disabled="savingProfile">Отмена</button>
               <button @click="saveProfile" class="btn-primary" :disabled="savingProfile">
-                {{ savingProfile ? 'Сохранение...' : '💾 Сохранить' }}
+                <Save :size="15" :stroke-width="1.85" />
+                {{ savingProfile ? 'Сохранение...' : 'Сохранить' }}
               </button>
             </div>
           </div>
@@ -455,7 +499,9 @@ onUnmounted(() => {
       <div class="modal-content glass-panel">
         <div class="modal-header">
           <h3>Пригласить в покатушку</h3>
-          <button class="close-btn" @click="showInviteModal = false">✕</button>
+          <button class="close-btn" @click="showInviteModal = false" aria-label="Закрыть">
+            <X :size="19" :stroke-width="1.85" />
+          </button>
         </div>
         <div class="modal-body">
           <div v-if="myRidesLoading" class="empty-state modal-state">
@@ -487,8 +533,10 @@ onUnmounted(() => {
     <div v-if="showReportModal" class="modal-overlay" @click.self="showReportModal = false">
       <div class="modal-content glass-panel report-modal">
         <div class="modal-header">
-          <h3>🚩 Пожаловаться на профиль</h3>
-          <button class="close-btn" @click="showReportModal = false">✕</button>
+          <h3><Flag :size="18" :stroke-width="1.85" /> Пожаловаться на профиль</h3>
+          <button class="close-btn" @click="showReportModal = false" aria-label="Закрыть">
+            <X :size="19" :stroke-width="1.85" />
+          </button>
         </div>
         <div class="modal-body report-form">
           <label class="field-label">Причина</label>
@@ -502,7 +550,9 @@ onUnmounted(() => {
             class="input-field textarea"
             placeholder="Опишите, что нарушает правила сообщества..."
           ></textarea>
-          <div v-if="reportError" class="form-error">⚠️ {{ reportError }}</div>
+          <div v-if="reportError" class="form-error">
+            <AlertTriangle :size="15" :stroke-width="1.85" /> {{ reportError }}
+          </div>
           <div class="edit-actions">
             <button class="btn-secondary" :disabled="reportSubmitting" @click="showReportModal = false">Отмена</button>
             <button class="btn-primary" :disabled="reportSubmitting" @click="submitReport">
@@ -516,23 +566,23 @@ onUnmounted(() => {
     <!-- Tab Bar -->
     <div class="tabs">
       <button class="tab" :class="{ active: activeTab === 'rides' }" @click="activeTab = 'rides'">
-        🏍️ Покатушки ({{ profile.organizedRidesCount }})
+        <Bike :size="16" :stroke-width="1.85" /> Покатушки ({{ profile.organizedRidesCount }})
       </button>
       <button class="tab" :class="{ active: activeTab === 'garage' }" @click="activeTab = 'garage'">
-        🔧 Гараж ({{ profile.vehicles?.length || 0 }})
+        <Wrench :size="16" :stroke-width="1.85" /> Гараж ({{ profile.vehicles?.length || 0 }})
       </button>
       <button class="tab" :class="{ active: activeTab === 'friends' }" @click="activeTab = 'friends'">
-        🤝 Друзья ({{ friends.length }})
+        <Users :size="16" :stroke-width="1.85" /> Друзья ({{ friends.length }})
       </button>
       <button class="tab" :class="{ active: activeTab === 'achievements' }" @click="activeTab = 'achievements'">
-        🏆 Достижения ({{ earnedAchievementsCount }}/{{ achievements.length }})
+        <Trophy :size="16" :stroke-width="1.85" /> Достижения ({{ earnedAchievementsCount }}/{{ achievements.length }})
       </button>
     </div>
 
     <!-- Rides Tab -->
     <div v-if="activeTab === 'rides'" class="tab-content">
       <div v-if="!profile.organizedRides || profile.organizedRides.length === 0" class="empty-state">
-        <div class="empty-icon">🏁</div>
+        <div class="empty-icon"><Flag :size="38" :stroke-width="1.6" /></div>
         <p>{{ isOwner ? 'Вы ещё не организовали покатушек. Нажмите на карту чтобы создать первую!' : 'Нет организованных покатушек.' }}</p>
         <router-link v-if="isOwner" to="/" class="btn-primary">Открыть карту</router-link>
       </div>
@@ -546,9 +596,9 @@ onUnmounted(() => {
           </div>
           <p class="ride-description">{{ ride.description || 'Без описания' }}</p>
           <div class="ride-meta">
-            <span>📅 {{ formatDate(ride.eventDate) }}</span>
-            <span>👥 {{ ride.membersCount }}/{{ ride.maxMembers }}</span>
-            <span v-if="ride.categoryName">🏷️ {{ ride.categoryName }}</span>
+            <span><CalendarDays :size="14" :stroke-width="1.85" /> {{ formatDate(ride.eventDate) }}</span>
+            <span><Users :size="14" :stroke-width="1.85" /> {{ ride.membersCount }}/{{ ride.maxMembers }}</span>
+            <span v-if="ride.categoryName"><Tag :size="14" :stroke-width="1.85" /> {{ ride.categoryName }}</span>
           </div>
         </div>
       </div>
@@ -557,13 +607,13 @@ onUnmounted(() => {
     <!-- Garage Tab -->
     <div v-if="activeTab === 'garage'" class="tab-content">
       <div v-if="!profile.vehicles || profile.vehicles.length === 0" class="empty-state">
-        <div class="empty-icon">🏍️</div>
+        <div class="empty-icon"><Bike :size="38" :stroke-width="1.6" /></div>
         <p>{{ isOwner ? 'В гараже пусто. Добавьте свой первый мотоцикл!' : 'Гараж пуст.' }}</p>
         <router-link v-if="isOwner" to="/garage/new" class="btn-primary">Добавить технику</router-link>
       </div>
       <div v-else class="garage-grid">
         <router-link :to="`/garage/${v.id}`" v-for="v in profile.vehicles" :key="v.id" class="glass-panel vehicle-card">
-          <div class="vehicle-icon">🏍️</div>
+          <div class="vehicle-icon"><Bike :size="32" :stroke-width="1.6" /></div>
           <h4 class="vehicle-name">{{ v.brand }} {{ v.model }}</h4>
           <p class="vehicle-year">{{ v.year }}</p>
           <span class="vehicle-category">{{ v.categoryName }}</span>
@@ -574,7 +624,7 @@ onUnmounted(() => {
     <!-- Friends Tab -->
     <div v-if="activeTab === 'friends'" class="tab-content">
       <div v-if="friends.length === 0" class="empty-state">
-        <div class="empty-icon">👥</div>
+        <div class="empty-icon"><Users :size="38" :stroke-width="1.6" /></div>
         <p>{{ isOwner ? 'Список друзей пока пуст. Найдите райдеров рядом и добавьте их в друзья.' : 'Список друзей пока пуст.' }}</p>
         <router-link v-if="isOwner" to="/friends" class="btn-primary">Найти друзей</router-link>
       </div>
@@ -586,7 +636,9 @@ onUnmounted(() => {
           </div>
           <div class="friend-status">
             <span v-if="f.status === 0" class="status-pending">Ожидает подтверждения</span>
-            <span v-else-if="f.status === 1" class="status-accepted">✓ Друзья</span>
+            <span v-else-if="f.status === 1" class="status-accepted">
+              <Check :size="14" :stroke-width="1.85" /> Друзья
+            </span>
           </div>
         </div>
       </div>
@@ -596,7 +648,7 @@ onUnmounted(() => {
     <div v-if="activeTab === 'achievements'" class="tab-content">
       <div class="achievements-summary glass-panel">
         <div class="ach-summary-text">
-          <h3>🎖️ Достижения и боевые награды</h3>
+          <h3><Medal :size="19" :stroke-width="1.85" /> Достижения и боевые награды</h3>
           <p class="ach-subtitle">Разблокировано {{ earnedAchievementsCount }} из {{ achievements.length }} наград ({{ totalPoints }} XP)</p>
         </div>
         <div class="ach-progress-bar-wrap">
@@ -608,7 +660,7 @@ onUnmounted(() => {
       </div>
 
       <div v-if="achievements.length === 0" class="empty-state">
-        <div class="empty-icon">🏆</div>
+        <div class="empty-icon"><Trophy :size="38" :stroke-width="1.6" /></div>
         <p>Награды еще загружаются...</p>
       </div>
 
@@ -620,9 +672,9 @@ onUnmounted(() => {
           :class="{ 'earned': ach.isEarned, 'locked': !ach.isEarned }"
         >
           <div class="ach-badge-icon">
-            <span class="icon-symbol">{{ ach.icon || '🏆' }}</span>
-            <span v-if="ach.isEarned" class="ach-check">✓</span>
-            <span v-else class="ach-lock">🔒</span>
+            <span class="icon-symbol"><Trophy :size="28" :stroke-width="1.85" /></span>
+            <span v-if="ach.isEarned" class="ach-check"><Check :size="12" :stroke-width="2.2" /></span>
+            <span v-else class="ach-lock"><Lock :size="11" :stroke-width="2" /></span>
           </div>
 
           <div class="ach-card-info">
@@ -633,10 +685,10 @@ onUnmounted(() => {
             <p class="ach-desc">{{ ach.description }}</p>
             <div class="ach-footer">
               <span v-if="ach.isEarned" class="ach-status-earned">
-                🎖️ Разблокировано {{ ach.earnedAt ? formatDate(ach.earnedAt) : '' }}
+                <Medal :size="14" :stroke-width="1.85" /> Разблокировано {{ ach.earnedAt ? formatDate(ach.earnedAt) : '' }}
               </span>
               <span v-else class="ach-status-locked">
-                🔒 Заблокировано
+                <Lock :size="14" :stroke-width="1.85" /> Заблокировано
               </span>
             </div>
           </div>
@@ -646,7 +698,7 @@ onUnmounted(() => {
   </div>
   <div v-else class="profile-container not-found">
     <div class="glass-panel" style="padding: 60px; text-align: center;">
-      <div style="font-size: 4rem; margin-bottom: 20px;">🔍</div>
+      <div class="not-found-icon"><Search :size="56" :stroke-width="1.6" /></div>
       <h2>Профиль не найден</h2>
       <p style="color: rgba(255,255,255,0.6);">Пользователя @{{ usernameParam }} не существует</p>
     </div>
@@ -1167,7 +1219,7 @@ onUnmounted(() => {
 }
 .ach-progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, #ff6b00 0%, #ffc107 100%);
+  background: var(--accent-primary);
   border-radius: 20px;
   transition: width 0.4s ease;
 }
@@ -1305,6 +1357,30 @@ onUnmounted(() => {
   margin-top: 4px;
   font-size: 0.78rem;
 }
+
+.ach-status-earned,
+.ach-status-locked { display: inline-flex; align-items: center; gap: 5px; }
+.ach-badge-icon .icon-symbol { display: inline-flex; align-items: center; justify-content: center; line-height: 0; }
+.ach-check svg, .ach-lock svg { display: block; }
+.toast-success { display: inline-flex; align-items: center; gap: 7px; }
+.city-pin { display: inline-flex; align-items: center; line-height: 0; vertical-align: middle; }
+.tab, .profile-actions button, .profile-actions a, .btn-edit,
+.btn-primary, .btn-secondary, .btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.modal-header h3, .field-label, .city-selected-hint, .form-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.form-error { display: flex; align-items: flex-start; }
+.ride-meta span { display: inline-flex; align-items: center; gap: 5px; }
+.empty-icon, .vehicle-icon { display: flex; align-items: center; justify-content: center; color: var(--text-muted); line-height: 0; }
+.not-found-icon { display: flex; justify-content: center; color: var(--text-muted); margin-bottom: 20px; }
+.close-btn { display: inline-flex; align-items: center; justify-content: center; }
 
 .ach-status-earned {
   color: #4caf50;

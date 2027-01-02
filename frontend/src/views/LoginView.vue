@@ -6,6 +6,7 @@ import api from '../services/api'
 import TelegramLoginButton from '../components/TelegramLoginButton.vue'
 import OAuthButtons from '../components/OAuthButtons.vue'
 import { friendlyApiError } from '../utils/errors'
+import { AlertTriangle } from 'lucide-vue-next'
 
 const email = ref('')
 const password = ref('')
@@ -62,7 +63,10 @@ const login = async () => {
           <router-link to="/auth/forgot-password">Забыли пароль?</router-link>
         </div>
 
-        <div v-if="errorMsg" class="error">⚠️ {{ errorMsg }}</div>
+        <div v-if="errorMsg" class="error">
+          <AlertTriangle :size="15" :stroke-width="1.85" />
+          <span>{{ errorMsg }}</span>
+        </div>
 
         <button type="submit" class="btn-primary full-width" :disabled="loading">
           {{ loading ? 'Входим...' : 'Войти' }}
@@ -167,6 +171,9 @@ h2 {
 }
 
 .error {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
   color: #fda29b;
   background: rgba(217, 45, 32, 0.15);
   border: 1px solid rgba(240, 68, 56, 0.35);

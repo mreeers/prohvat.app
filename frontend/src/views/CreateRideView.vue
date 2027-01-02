@@ -5,6 +5,7 @@ import { useAuthStore } from '../stores/auth'
 import api from '../services/api'
 import { useToast } from 'vue-toastification'
 import { friendlyApiError } from '../utils/errors'
+import { AlertTriangle, Map as MapIcon, X, Rocket, MapPin } from 'lucide-vue-next'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -174,7 +175,7 @@ const parseAndDisplayGpx = (xml: string) => {
         gpxPolyline = new ymaps.Polyline(coords, {
           balloonContent: `Трек: ${gpxDistanceKm.value} км`
         }, {
-          strokeColor: '#ff6b00',
+          strokeColor: '#ff5a1f',
           strokeWidth: 4,
           strokeOpacity: 0.95
         })
@@ -295,7 +296,9 @@ const submitRide = async () => {
           <textarea v-model="description" class="input-field" placeholder="Грязь, бревна, берем чай в термосах..."></textarea>
         </div>
 
-        <div v-if="metadataError" class="form-error">⚠️ {{ metadataError }}</div>
+        <div v-if="metadataError" class="form-error">
+          <AlertTriangle :size="15" :stroke-width="1.85" /> {{ metadataError }}
+        </div>
 
         <div class="form-row">
           <div class="form-group">
@@ -358,7 +361,7 @@ const submitRide = async () => {
               @change="handleGpxChange"
             />
             <label for="gpx-file" class="gpx-label">
-              <span class="gpx-icon">🗺️</span>
+              <span class="gpx-icon"><MapIcon :size="22" :stroke-width="1.85" /></span>
               <span v-if="gpxFileName" class="gpx-name">
                 {{ gpxFileName }} <strong v-if="gpxDistanceKm">({{ gpxDistanceKm }} км)</strong>
               </span>
@@ -374,14 +377,15 @@ const submitRide = async () => {
               aria-label="Удалить GPX-трек"
               @click="clearGpx"
             >
-              ✕
+              <X :size="18" :stroke-width="1.85" />
             </button>
           </div>
           <small class="gpx-hint">При загрузке трека точка сбора и маршрут установятся автоматически на карте.</small>
         </div>
 
         <button @click="submitRide" :disabled="isCreating || metadataLoading" class="btn-primary submit-btn">
-          {{ isCreating ? 'Публикация...' : '🚀 Опубликовать покатушку' }}
+          <Rocket :size="17" :stroke-width="1.85" />
+          {{ isCreating ? 'Публикация...' : 'Опубликовать покатушку' }}
         </button>
       </div>
 
@@ -390,7 +394,7 @@ const submitRide = async () => {
         <p class="map-hint">Кликните на карту, чтобы установить маркер.</p>
         <div ref="mapContainer" class="mini-map"></div>
         <div v-if="latitude !== null && longitude !== null" class="coords">
-          📍 Координаты: {{ latitude.toFixed(4) }}, {{ longitude.toFixed(4) }}
+          <MapPin :size="15" :stroke-width="1.85" /> Координаты: {{ latitude.toFixed(4) }}, {{ longitude.toFixed(4) }}
         </div>
       </div>
     </div>
@@ -481,16 +485,22 @@ h3 {
   font-size: 0.9rem;
 }
 .gpx-icon {
-  font-size: 1.4rem;
+  display: inline-flex;
+  align-items: center;
+  line-height: 0;
+  color: var(--accent-primary);
 }
 .gpx-name {
-  color: #ff8c42;
+  color: var(--accent-primary);
   font-weight: 500;
 }
 .gpx-placeholder {
   color: #aaa;
 }
 .btn-remove-gpx {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: rgba(255, 255, 255, 0.1);
   border: none;
   color: #aaa;
@@ -502,10 +512,14 @@ h3 {
 }
 
 .submit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   width: 100%;
   padding: 14px 18px;
   font-size: 1rem;
-  font-weight: 800;
+  font-weight: 700;
   border: none;
   border-radius: 10px;
   background: var(--accent-primary);
@@ -515,8 +529,18 @@ h3 {
 }
 .submit-btn:disabled { opacity: 0.55; cursor: wait; }
 .map-hint { color: var(--text-muted); font-size: 0.85rem; margin: 0 0 8px; }
-.coords { color: #69f0ae; font-size: 0.85rem; margin-top: 8px; }
+.coords {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #69f0ae;
+  font-size: 0.85rem;
+  margin-top: 8px;
+}
 .form-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
   color: #fda29b;
   background: rgba(217, 45, 32, 0.15);
   border: 1px solid rgba(240, 68, 56, 0.35);

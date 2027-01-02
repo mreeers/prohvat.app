@@ -1,38 +1,46 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@400;600;800&display=swap');
 
 :root,
+html {
+  color-scheme: dark;
+}
+
+:root,
 .season-enduro {
   /* Core Variables */
   --font-body: 'Inter', sans-serif;
   --font-heading: 'Outfit', sans-serif;
 
-  /* Theme: Tactical Off-road / Matte Dark Carbon */
-  --bg-dark: #0b0e13;
-  --bg-card: #141820;
-  --bg-surface: #141820;
-  --bg-surface-elevated: #1c222e;
-  --bg-glass: #141820;
+  /* Theme: Strict Dark Premium / Matte Graphite */
+  --bg-dark: #090c11;
+  --bg-card: #11151d;
+  --bg-surface: #11151d;
+  --bg-surface-elevated: #181e29;
+  --bg-glass: #11151d;
 
   /* Accents (Summer / Enduro default) */
   --accent-primary: #ff5a1f;
-  --accent-secondary: #00c8ff;
-  --accent-glow: rgba(255, 90, 31, 0.35);
+  --accent-secondary: #0ea5e9;
+  --accent-success: #10b981;
+  --accent-danger: #ef4444;
+  --accent-glow: rgba(255, 90, 31, 0.28);
 
   /* Typography */
-  --text-primary: #ffffff;
-  --text-muted: #98a2b3;
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #7c899e;
 
   /* Tactical Borders & Elevation (no buggy blur on mobile WebView) */
   --blur-md: none;
   --blur-lg: none;
-  --border-glass: 1px solid rgba(255, 255, 255, 0.1);
-  --border-strong: 1px solid rgba(255, 255, 255, 0.16);
+  --border-glass: 1px solid rgba(255, 255, 255, 0.08);
+  --border-strong: 1px solid rgba(255, 255, 255, 0.14);
   --shadow-neon: 0 4px 20px var(--accent-glow);
 }
 
 .season-snowmobile {
-  --accent-primary: #00c8ff;
-  --accent-glow: rgba(0, 200, 255, 0.35);
+  --accent-primary: #0ea5e9;
+  --accent-glow: rgba(14, 165, 233, 0.28);
 }
 
 * {
@@ -40,6 +48,26 @@
   padding: 0;
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
+  scrollbar-width: thin;
+  scrollbar-color: #2b3445 #0b0e13;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: #0b0e13;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #2b3445;
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #3b475e;
 }
 
 body {
@@ -54,7 +82,7 @@ body {
 
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-heading);
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 

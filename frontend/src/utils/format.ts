@@ -38,7 +38,7 @@ export function complexityColor(value: unknown): string {
   if (key === '1' || key === 'easy' || key === 'light') return '#4caf50'
   if (key === '2' || key === 'middle' || key === 'medium') return '#ff9800'
   if (key === '3' || key === 'hard') return '#ff5252'
-  if (key === '4' || key === 'expert') return '#ff5722'
+  if (key === '4' || key === 'expert') return 'var(--accent-primary)'
   if (key === '5' || key === 'extreme') return '#f44336'
   return '#ff9800'
 }

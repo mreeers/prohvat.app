@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '../services/api'
 import { friendlyApiError } from '../utils/errors'
+import { AlertTriangle } from 'lucide-vue-next'
 
 const route = useRoute()
 const token = ref(typeof route.query.token === 'string' ? route.query.token : '')
@@ -61,7 +62,8 @@ const submit = async () => {
 
       <form v-else @submit.prevent="submit" class="auth-form">
         <div v-if="!token" class="error">
-          ⚠️ В ссылке нет токена сброса. Запросите новое письмо на странице восстановления.
+          <AlertTriangle :size="15" :stroke-width="1.85" />
+          В ссылке нет токена сброса. Запросите новое письмо на странице восстановления.
         </div>
 
         <div class="input-group">
@@ -90,7 +92,9 @@ const submit = async () => {
           />
         </div>
 
-        <div v-if="errorMsg" class="error">⚠️ {{ errorMsg }}</div>
+        <div v-if="errorMsg" class="error">
+          <AlertTriangle :size="15" :stroke-width="1.85" /> {{ errorMsg }}
+        </div>
 
         <button type="submit" class="btn-primary full-width" :disabled="loading || !token">
           {{ loading ? 'Сохраняем...' : 'Сменить пароль' }}
