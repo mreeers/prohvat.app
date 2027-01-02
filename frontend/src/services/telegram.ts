@@ -23,8 +23,35 @@ function getWebApp(): TelegramWebApp | null {
   return tg ?? null
 }
 
+let cachedInitData = ''
+
+function extractInitDataFromHash(): string {
+  try {
+    const hash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : window.location.hash
+    if (!hash) return ''
+    const params = new URLSearchParams(hash)
+    return params.get('tgWebAppData') || ''
+  } catch {
+    return ''
+  }
+}
+
+if (typeof window !== 'undefined') {
+  cachedInitData = extractInitDataFromHash()
+}
+
 export function getTelegramInitData(): string {
-  return getWebApp()?.initData || ''
+  const fromSdk = getWebApp()?.initData || ''
+  if (fromSdk) {
+    cachedInitData = fromSdk
+    return fromSdk
+  }
+  const fromHash = extractInitDataFromHash()
+  if (fromHash) {
+    cachedInitData = fromHash
+    return fromHash
+  }
+  return cachedInitData
 }
 
 export function isTelegramMiniApp(): boolean {

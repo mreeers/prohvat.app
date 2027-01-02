@@ -246,8 +246,10 @@
   * **Причина:** при живом тесте `@ProhvatApp` в BlueStacks обнаружено, что входящий webhook (`https://prohvat.app/api/telegram/webhook`) от серверов Telegram ловит `Connection timed out` (`pending_update_count: 2` на `5.53.20.25`), тогда как исходящий HTTPS с VM 101 к `api.telegram.org` отвечает за `0.39s`.
   * Вынесена общая логика команд (`/start`, `/company`, `/sos`, `/help`) в `ITelegramUpdateHandler` / `TelegramUpdateHandler` (`TelegramController` оставлен как совместимый защищённый webhook).
   * Добавлен фоновый сервис `TelegramPollingHostedService` (`Telegram:UsePolling = true` по умолчанию, `TELEGRAM_USE_POLLING` в `docker-compose.yml`): вызывает `deleteWebhook?drop_pending_updates=false` и получает обновления через `getUpdates` с длинным таймаутом 25 с и защитой смещения `offset`.
+  * В `frontend/src/services/telegram.ts` добавлен fallback чтения `tgWebAppData` напрямую из `window.location.hash` (чтобы Mini App автовход и бейдж `TG` срабатывали мгновенно, даже если асинхронный `telegram-web-app.js` ещё не загрузился).
   * В `FeedView.vue` добавлен `gap: 8px` и `inline-flex` для `.btn-join-ride` / `.btn-login-join` (иконка больше не прилипает к тексту).
   * Добавлены 6 unit-тестов в `TelegramUpdateHandlerTests.cs` (`dotnet build`: **0 ошибок / 0 предупреждений**, `dotnet test`: **83/83 PASS**).
+  * **Живая проверка в BlueStacks (`127.0.0.1:5555`):** оверлей `overlay_display_devices` сброшен; `@ProhvatApp` мгновенно ответил на оба `/start` кнопкой `🗺️ Открыть карту PROHVAT`; Telegram Mini App открывается с реальной геолокацией и UI v2; обновлённый Release APK (`11 245 426 байт`, залит на VM 101) показывает чистый отступ иконки на кнопке входа в `/feed`.
 
 * **Документация репозитория (✅ РЕАЛИЗОВАНО):**
   * Создан корневой `README.md` для GitHub (продуктовые константы, возможности, архитектура/стек, быстрый старт через Docker Compose, локальные тесты, сборка Android APK, подключение Telegram-бота и SMS-шлюза SOS, Roadmap).
