@@ -224,8 +224,49 @@ const router = useRouter()
 
 @media (max-width: 768px) {
   .download-page {
-    padding: 12px 12px 20px;
+    padding: 8px 12px 20px;
     overflow-x: hidden;
+  }
+
+  .download-head {
+    margin-bottom: 10px;
+  }
+
+  .back-btn {
+    margin-bottom: 8px;
+  }
+
+  .download-head h1 {
+    font-size: 1.4rem;
+  }
+
+  .download-sub {
+    font-size: 0.85rem;
+  }
+
+  .download-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .download-card {
+    padding: 13px;
+    width: 100%;
+    gap: 7px;
+  }
+
+  .card-icon {
+    font-size: 1.5rem;
+  }
+
+  .download-card h2 {
+    font-size: 1.12rem;
+  }
+
+  .card-desc,
+  .card-list,
+  .card-steps {
+    font-size: 0.8rem;
   }
   .free-banner a { min-height: 40px; display: inline-flex; align-items: center; }
 
