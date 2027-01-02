@@ -1,11 +1,35 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#1c222e"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#171d28"/>
       <stop offset="1" stop-color="#0b0e13"/>
     </linearGradient>
+    <linearGradient id="pin" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#ff8742"/>
+      <stop offset="0.52" stop-color="#ff5a1f"/>
+      <stop offset="1" stop-color="#d93a0a"/>
+    </linearGradient>
+    <linearGradient id="trail" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ff5a1f" stop-opacity="0.12"/>
+      <stop offset="0.5" stop-color="#ff6a2b" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#ff8a4c" stop-opacity="0.18"/>
+    </linearGradient>
   </defs>
-  <path d="M32 3 56 12v19c0 14.5-9.8 25.5-24 30C17.8 56.5 8 45.5 8 31V12L32 3Z" fill="url(#g)" stroke="#ff5a1f" stroke-width="3"/>
-  <path d="M36 10 19 35h10l-3 19 19-27H35l1-17Z" fill="#ff5a1f"/>
-  <path d="M20 43h26v3H20z" fill="#00c8ff" opacity=".75"/>
+
+  <!-- Matte dark carbon rounded badge -->
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#bg)"/>
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="14.25" fill="none" stroke="#2a3446" stroke-width="1.5"/>
+
+  <!-- Winding route trail cleanly separated below the pin tip -->
+  <path d="M12 54.5 C20 55, 22 50, 32 52 C41 53.8, 45 56, 52.5 52"
+        fill="none" stroke="url(#trail)" stroke-width="3.2" stroke-linecap="round"/>
+
+  <!-- Bold orange GPS pin -->
+  <path d="M32 6.5 C21.8 6.5 14 14.2 14 24.2 C14 34.8 25.2 43 30.8 47.9 C31.5 48.5 32.5 48.5 33.2 47.9 C38.8 43 50 34.8 50 24.2 C50 14.2 42.2 6.5 32 6.5 Z"
+        fill="url(#pin)"/>
+
+  <!-- Stylized motorsport P monogram cut into the pin -->
+  <path fill-rule="evenodd" fill="#0b0e13"
+        d="M26.2 15.2 L34.8 15.2 C39.9 15.2 42.8 17.9 41.9 22.4 C41.1 26.7 37.6 29.3 32.4 29.3 L29 29.3 L27.7 36 L22.3 36 Z
+           M31.1 19.9 L30 25 L32.8 25 C35.1 25 36.4 24 36.7 22.4 C37 20.9 36.1 19.9 33.9 19.9 Z"/>
 </svg>

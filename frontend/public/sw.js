@@ -1,5 +1,5 @@
 /* PROHVAT.APP PWA Service Worker: static cache + offline navigation fallback */
-const CACHE_NAME = 'prohvat-static-v1';
+const CACHE_NAME = 'prohvat-static-v2';
 const STATIC_ASSETS = [
   '/index.html',
   '/favicon.svg',
