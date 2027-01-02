@@ -1359,6 +1359,10 @@ watch(selectedSeason, () => {
 .difficulty-tag.light { color: #69f0ae; }
 
 .btn-join-ride {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   background: #00c853;
   color: #000;
   font-weight: 700;
@@ -1382,6 +1386,7 @@ watch(selectedSeason, () => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
   text-decoration: none;
   background: #1c222e;
   color: #fff;

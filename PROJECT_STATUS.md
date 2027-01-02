@@ -242,6 +242,13 @@
   * Версия кэша Service Worker в `frontend/public/sw.js` поднята до `prohvat-static-v2` для мгновенного обновления иконок у пользователей.
   * Пересобран и переподписан Release APK (`app-release.apk`, **11 218 203 байт**, `apksigner verify` V2 Signer OK), залит на VM 101 в `/home/alex/prohvat.app/downloads/prohvat-app.apk`.
 
+* **Telegram Long Polling + UI-фикс кнопки входа в ленте (✅ РЕАЛИЗОВАНО 02.01.2027):**
+  * **Причина:** при живом тесте `@ProhvatApp` в BlueStacks обнаружено, что входящий webhook (`https://prohvat.app/api/telegram/webhook`) от серверов Telegram ловит `Connection timed out` (`pending_update_count: 2` на `5.53.20.25`), тогда как исходящий HTTPS с VM 101 к `api.telegram.org` отвечает за `0.39s`.
+  * Вынесена общая логика команд (`/start`, `/company`, `/sos`, `/help`) в `ITelegramUpdateHandler` / `TelegramUpdateHandler` (`TelegramController` оставлен как совместимый защищённый webhook).
+  * Добавлен фоновый сервис `TelegramPollingHostedService` (`Telegram:UsePolling = true` по умолчанию, `TELEGRAM_USE_POLLING` в `docker-compose.yml`): вызывает `deleteWebhook?drop_pending_updates=false` и получает обновления через `getUpdates` с длинным таймаутом 25 с и защитой смещения `offset`.
+  * В `FeedView.vue` добавлен `gap: 8px` и `inline-flex` для `.btn-join-ride` / `.btn-login-join` (иконка больше не прилипает к тексту).
+  * Добавлены 6 unit-тестов в `TelegramUpdateHandlerTests.cs` (`dotnet build`: **0 ошибок / 0 предупреждений**, `dotnet test`: **83/83 PASS**).
+
 * **Документация репозитория (✅ РЕАЛИЗОВАНО):**
   * Создан корневой `README.md` для GitHub (продуктовые константы, возможности, архитектура/стек, быстрый старт через Docker Compose, локальные тесты, сборка Android APK, подключение Telegram-бота и SMS-шлюза SOS, Roadmap).
 

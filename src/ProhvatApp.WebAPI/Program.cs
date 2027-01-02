@@ -184,6 +184,7 @@ builder.Services.AddCors(options =>
 });
 
 builder.Services.AddHostedService<ProhvatApp.WebAPI.Services.DataSeederService>();
+builder.Services.AddHostedService<ProhvatApp.WebAPI.Services.TelegramPollingHostedService>();
 
 var app = builder.Build();
 

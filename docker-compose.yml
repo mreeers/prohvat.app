@@ -32,6 +32,7 @@ services:
       - Telegram__WebAppUrl=${TELEGRAM_WEBAPP_URL:-}
       - Telegram__WebhookSecret=${TELEGRAM_WEBHOOK_SECRET:-}
       - Telegram__AdminChatId=${TELEGRAM_ADMIN_CHAT_ID:-}
+      - Telegram__UsePolling=${TELEGRAM_USE_POLLING:-true}
       - OAuth__Vk__ClientId=${OAUTH_VK_CLIENT_ID:-}
       - OAuth__Vk__ClientSecret=${OAUTH_VK_CLIENT_SECRET:-}
       - OAuth__Vk__RedirectUri=${OAUTH_VK_REDIRECT_URI:-}

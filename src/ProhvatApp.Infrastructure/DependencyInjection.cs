@@ -30,6 +30,7 @@ public static class DependencyInjection
         services.AddScoped<IFileService, MinioFileService>();
         services.AddScoped<IEmailService, SmtpEmailService>();
         services.AddSingleton<ITelegramBotService, TelegramBotService>();
+        services.AddSingleton<ITelegramUpdateHandler, TelegramUpdateHandler>();
 
         services.AddSingleton<IExternalAuthProvider, VkIdAuthProvider>();
         services.AddSingleton<IExternalAuthProvider, YandexAuthProvider>();
