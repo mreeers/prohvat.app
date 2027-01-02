@@ -131,6 +131,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             entity.HasIndex(e => e.EventDate);
             entity.HasIndex(e => new { e.CityId, e.EventDate });
             entity.HasIndex(e => new { e.Season, e.EventDate });
+            entity.HasIndex(e => e.Status);
 
             entity.HasOne(e => e.City).WithMany().HasForeignKey(e => e.CityId);
 
@@ -221,6 +222,14 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         });
 
         // ------------------------------
+        // Notification Configuration
+        // ------------------------------
+        modelBuilder.Entity<Notification>(entity =>
+        {
+            entity.HasIndex(e => new { e.UserId, e.IsRead, e.CreatedAt });
+        });
+
+        // ------------------------------
         // Conversation Configuration
         // ------------------------------
         modelBuilder.Entity<ConversationParticipant>(entity =>
@@ -238,6 +247,8 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
 
         modelBuilder.Entity<ChatMessage>(entity =>
         {
+            entity.HasIndex(e => new { e.ConversationId, e.CreatedAt });
+
             entity.HasOne(e => e.Conversation)
                   .WithMany(c => c.Messages)
                   .HasForeignKey(e => e.ConversationId)

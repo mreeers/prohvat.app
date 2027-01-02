@@ -130,6 +130,25 @@ export async function isNetworkOnline(): Promise<boolean> {
   return navigator.onLine
 }
 
+export async function addNetworkStatusListener(
+  callback: (connected: boolean) => void
+): Promise<() => void> {
+  if (!Capacitor.isNativePlatform()) {
+    return () => {}
+  }
+
+  try {
+    const handle = await Network.addListener('networkStatusChange', (status) => {
+      callback(status.connected)
+    })
+    return () => {
+      handle.remove().catch(() => {})
+    }
+  } catch {
+    return () => {}
+  }
+}
+
 export async function notifyUrgentSos(title: string, body: string): Promise<void> {
   if (Capacitor.isNativePlatform()) {
     try {

@@ -5,7 +5,12 @@ import { useAppStore, type SosSignalItem } from './stores/app'
 import { useRouter, useRoute } from 'vue-router'
 import api from './services/api'
 import { signalRService } from './services/signalr'
-import { configureNativeShell, notifyUrgentSos } from './services/native'
+import {
+  addNetworkStatusListener,
+  configureNativeShell,
+  isNetworkOnline,
+  notifyUrgentSos
+} from './services/native'
 import { initTelegramMiniApp, isTelegramMiniApp, tryTelegramAutoLogin } from './services/telegram'
 import { DONATE_URL } from './config/env'
 import SosModal from './components/SosModal.vue'
@@ -25,7 +30,9 @@ const seasonBadgeLabel = computed(() => appStore.currentSeason === 'enduro' ? '�
 const showNotifications = ref(false)
 const showMobileMenu = ref(false)
 const isTgApp = ref(false)
+const isOffline = ref(false)
 const notifications = ref<any[]>([])
+let removeNativeNetworkListener: (() => void) | null = null
 const unreadCount = computed(() => notifications.value.filter(n => !n.isRead).length)
 
 const activeMySos = computed<SosSignalItem | null>(() => {
@@ -135,6 +142,18 @@ const openSosModal = () => {
   appStore.showSosModal = true
 }
 
+const syncOnlineState = () => {
+  isOffline.value = typeof navigator !== 'undefined' ? !navigator.onLine : false
+}
+
+const handleWindowOnline = () => {
+  isOffline.value = false
+}
+
+const handleWindowOffline = () => {
+  isOffline.value = true
+}
+
 const onSosCreated = (signal: SosSignalItem) => {
   appStore.upsertSosSignal(signal)
 }
@@ -147,6 +166,15 @@ onMounted(async () => {
   configureNativeShell()
   initTelegramMiniApp(router)
   isTgApp.value = isTelegramMiniApp()
+
+  syncOnlineState()
+  window.addEventListener('online', handleWindowOnline)
+  window.addEventListener('offline', handleWindowOffline)
+  isNetworkOnline().then((online) => { isOffline.value = !online }).catch(() => {})
+  removeNativeNetworkListener = await addNetworkStatusListener((connected) => {
+    isOffline.value = !connected
+  })
+
   fetchActiveSos()
 
   if (!authStore.isAuthenticated() && isTgApp.value) {
@@ -167,6 +195,10 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('online', handleWindowOnline)
+  window.removeEventListener('offline', handleWindowOffline)
+  removeNativeNetworkListener?.()
+  removeNativeNetworkListener = null
   signalRService.off('ReceiveNotification', handleReceiveNotification)
   signalRService.off('ReceiveSosAlert', handleReceiveSosAlert)
   signalRService.off('ReceiveUrgentSos', handleReceiveUrgentSos)
@@ -185,7 +217,7 @@ watch(() => authStore.token, (newToken) => {
 </script>
 
 <template>
-  <div :class="['app-container', seasonClass]">
+  <div :class="['app-container', seasonClass, { 'is-offline': isOffline }]">
     <!-- Top Fixed Header (Matte Dark Carbon) -->
     <header class="top-header">
       <div class="header-content">
@@ -242,6 +274,18 @@ watch(() => authStore.token, (newToken) => {
         </div>
       </div>
     </header>
+
+    <!-- Offline Banner -->
+    <div
+      v-if="isOffline"
+      class="offline-banner"
+      role="status"
+      aria-live="polite"
+      data-testid="offline-banner"
+    >
+      <span class="offline-banner-text">📡 Нет сети — доступен офлайн-SMS SOS</span>
+      <button type="button" class="offline-sos-btn" @click="openSosModal">SOS</button>
+    </div>
 
     <!-- Urgent SOS Banner -->
     <div v-if="appStore.urgentSosBanner" class="urgent-sos-banner">
@@ -486,6 +530,55 @@ watch(() => authStore.token, (newToken) => {
 }
 .header-sos-btn.active {
   animation: pulseSos 1.2s infinite;
+}
+
+/* Offline Banner */
+.offline-banner {
+  position: fixed;
+  top: calc(56px + env(safe-area-inset-top));
+  left: 0;
+  right: 0;
+  z-index: 1450;
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 14px;
+  background: #ff5a1f;
+  color: #0b0e13;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.25);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+.offline-banner-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.82rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.offline-sos-btn {
+  flex-shrink: 0;
+  background: #0b0e13;
+  color: #fff;
+  border: 1px solid #0b0e13;
+  border-radius: 7px;
+  padding: 5px 12px;
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.app-container.is-offline .page-layout {
+  margin-top: calc(106px + env(safe-area-inset-top));
+}
+
+.app-container.is-offline .page-layout.full-width {
+  margin-top: calc(92px + env(safe-area-inset-top));
 }
 
 /* Urgent SOS Banner */
@@ -737,6 +830,29 @@ watch(() => authStore.token, (newToken) => {
 
   .urgent-sos-banner {
     top: calc(52px + env(safe-area-inset-top));
+  }
+
+  .offline-banner {
+    top: calc(52px + env(safe-area-inset-top));
+    padding: 5px 10px;
+    gap: 6px;
+  }
+
+  .offline-banner-text {
+    font-size: 0.72rem;
+  }
+
+  .offline-sos-btn {
+    padding: 5px 10px;
+    font-size: 0.74rem;
+  }
+
+  .app-container.is-offline .page-layout {
+    margin-top: calc(96px + env(safe-area-inset-top));
+  }
+
+  .app-container.is-offline .page-layout.full-width {
+    margin-top: calc(84px + env(safe-area-inset-top));
   }
 
   .logo {

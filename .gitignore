@@ -19,6 +19,9 @@ dist-ssr/
 
 ## Mobile builds (APK not stored in Git; served from ./downloads on VM)
 *.apk
+*.jks
+*.keystore
+keystore.properties
 
 ## Logs
 *.log
