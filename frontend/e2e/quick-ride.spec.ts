@@ -30,7 +30,7 @@ test.describe('Quick Ride', () => {
       await expect(modal).toContainText('1. Точка сбора');
       await expect(modal).toContainText('2. Когда старт');
       await expect(modal).toContainText('3. Формат выезда');
-      for (const chip of ['Через 30 мин', 'Через 1 час', 'Через 2 часа', 'Сегодня 19:00', 'Лайт', 'Средний', 'Хард']) {
+      for (const chip of ['Через 30 мин', 'Через 1 час', 'Через 2 часа', 'Сегодня 19:00', 'Лёгкая', 'Средняя', 'Сложная']) {
         await expect(modal.getByRole('button', { name: chip })).toBeVisible();
       }
 
@@ -39,7 +39,7 @@ test.describe('Quick Ride', () => {
 
       const title = `E2E быстрый выезд ${Date.now()}`;
       await modal.getByRole('button', { name: 'Через 30 мин' }).click();
-      await modal.getByRole('button', { name: 'Лайт' }).click();
+      await modal.getByRole('button', { name: 'Лёгкая' }).click();
       await modal.locator('.quick-title-input').fill(title);
 
       const createResponsePromise = page.waitForResponse(

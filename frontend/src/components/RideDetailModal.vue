@@ -797,9 +797,9 @@ watch(activeTab, async (val) => {
               <label class="edit-field">
                 <span>Сложность</span>
                 <select v-model.number="editComplexity" class="input-select" :disabled="savingEdit">
-                  <option :value="1">Лайт</option>
-                  <option :value="2">Средний</option>
-                  <option :value="3">Хард</option>
+                  <option :value="1">Лёгкая</option>
+                  <option :value="2">Средняя</option>
+                  <option :value="3">Сложная</option>
                 </select>
               </label>
               <label class="edit-field">

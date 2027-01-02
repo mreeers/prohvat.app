@@ -29,6 +29,7 @@ const joiningIds = ref<Record<string, boolean>>({})
 
 // Image modal preview
 const previewImage = ref<string | null>(null)
+const playingVideos = ref<Record<string, boolean>>({})
 
 // Quick Post State
 const showPostForm = ref(false)
@@ -275,7 +276,22 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleLightboxKeydown)
 })
 
+const getYoutubeId = (url: string): string => {
+  if (!url) return ''
+  const watchMatch = url.match(/[?&]v=([a-zA-Z0-9_-]{6,})/)
+  if (watchMatch) return watchMatch[1]
+  const youtuBeMatch = url.match(/youtu\.be\/([a-zA-Z0-9_-]{6,})/)
+  if (youtuBeMatch) return youtuBeMatch[1]
+  const embedMatch = url.match(/youtube(?:-nocookie)?\.com\/embed\/([a-zA-Z0-9_-]{6,})/)
+  if (embedMatch) return embedMatch[1]
+  const shortsMatch = url.match(/youtube\.com\/shorts\/([a-zA-Z0-9_-]{6,})/)
+  if (shortsMatch) return shortsMatch[1]
+  return ''
+}
+
 const getEmbedUrl = (url: string) => {
+  const id = getYoutubeId(url)
+  if (id) return `https://www.youtube-nocookie.com/embed/${id}`
   if (url.includes('youtube.com/watch?v=')) {
     return url.replace('watch?v=', 'embed/')
   }
@@ -285,6 +301,13 @@ const getEmbedUrl = (url: string) => {
   }
   return url
 }
+
+const getVideoPoster = (url: string) => {
+  const id = getYoutubeId(url)
+  return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : ''
+}
+
+const videoKey = (item: any, index: string | number) => `${item.id}-${index}`
 
 onMounted(() => {
   fetchFeed()
@@ -580,15 +603,28 @@ watch(selectedSeason, () => {
 
           <!-- Video Embed (PRD 2.0 Videourls) -->
           <div v-if="item.videoUrls && item.videoUrls.length > 0" class="video-embed-container">
-            <iframe 
-              v-for="(vid, vIdx) in item.videoUrls" 
-              :key="vIdx" 
-              :src="getEmbedUrl(vid)" 
-              frameborder="0" 
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
-              allowfullscreen
-              class="video-frame"
-            ></iframe>
+            <template v-for="(vid, vIdx) in item.videoUrls" :key="vIdx">
+              <iframe
+                v-if="playingVideos[videoKey(item, vIdx)]"
+                :src="getEmbedUrl(vid)"
+                frameborder="0"
+                loading="lazy"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowfullscreen
+                class="video-frame"
+              ></iframe>
+              <button
+                v-else
+                type="button"
+                class="video-facade"
+                aria-label="Воспроизвести видео"
+                @click="playingVideos[videoKey(item, vIdx)] = true"
+              >
+                <img v-if="getVideoPoster(vid)" :src="getVideoPoster(vid)" :alt="item.title" loading="lazy" />
+                <span class="video-play-badge">▶</span>
+                <span class="video-facade-label">Смотреть видео</span>
+              </button>
+            </template>
           </div>
 
           <!-- Ride Specific Block -->
@@ -752,6 +788,65 @@ watch(selectedSeason, () => {
 .btn-view-route:hover {
   background: rgba(255, 107, 0, 0.3);
   color: #fff;
+}
+
+.video-facade {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 200px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0b0e13;
+  cursor: pointer;
+}
+.video-facade img {
+  width: 100%;
+  height: 220px;
+  object-fit: cover;
+  opacity: 0.85;
+}
+.video-play-badge {
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(11, 14, 19, 0.78);
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  color: #fff;
+  font-size: 1.4rem;
+  padding-left: 4px;
+}
+.video-facade-label {
+  position: absolute;
+  bottom: 10px;
+  left: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(11, 14, 19, 0.78);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.expand-btn {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  color: #fff;
+  cursor: pointer;
 }
 
 .feed-view-page {
@@ -1573,7 +1668,10 @@ watch(selectedSeason, () => {
   .btn-view-route,
   .btn-join-ride,
   .btn-send-comment,
-  .action-btn {
+  .action-btn,
+  .expand-btn,
+  .feed-cta-primary,
+  .feed-cta-secondary {
     min-height: 44px;
     display: inline-flex;
     align-items: center;

@@ -753,10 +753,34 @@ const saveConnectionSettings = () => {
 }
 
 .toggle-row input[type="checkbox"] {
-  width: 22px;
-  height: 22px;
+  -webkit-appearance: none;
+  appearance: none;
+  width: 50px;
+  height: 44px;
+  margin: 0;
   flex-shrink: 0;
-  accent-color: var(--accent-primary);
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+  background-image:
+    radial-gradient(circle, #ffffff 0 8px, transparent 8.5px),
+    linear-gradient(#2b3342, #2b3342);
+  background-size: 18px 18px, calc(100% - 4px) 24px;
+  background-position: 4px center, center;
+  background-repeat: no-repeat;
+  transition: background-position 0.2s ease;
+}
+
+.toggle-row input[type="checkbox"]:checked {
+  background-image:
+    radial-gradient(circle, #ffffff 0 8px, transparent 8.5px),
+    linear-gradient(var(--accent-primary), var(--accent-primary));
+  background-position: calc(100% - 4px) center, center;
+}
+
+.toggle-row input[type="checkbox"]:disabled {
+  opacity: 0.55;
+  cursor: wait;
 }
 
 .field-label {

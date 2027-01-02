@@ -165,4 +165,69 @@ h1, h2, h3, h4, h5, h6 {
     align-items: center;
     min-height: 40px;
   }
+
+  input[type="file"] {
+    min-height: 44px;
+  }
+
+  /* Компактнее размещаем auth-карточки на телефоне, чтобы нижние ссылки не прятались под меню */
+  .auth-wrapper {
+    min-height: 0;
+    align-items: flex-start;
+    padding: 10px 12px 16px;
+  }
+
+  .auth-card {
+    padding: 18px 16px;
+  }
+
+  .auth-card .auth-badge {
+    margin-bottom: 8px;
+  }
+
+  .auth-card h2 {
+    font-size: 1.45rem;
+    margin-bottom: 4px;
+  }
+
+  .auth-card .subtitle {
+    margin-bottom: 12px;
+    font-size: 0.84rem;
+  }
+
+  .auth-card .auth-form {
+    gap: 10px;
+  }
+
+  .auth-card .input-group label {
+    margin-bottom: 3px;
+  }
+
+  .auth-card .forgot-row {
+    margin-top: -2px;
+  }
+
+  .auth-card .switch-mode {
+    margin-top: 10px;
+  }
+
+  .auth-card .legal-links {
+    margin-top: 4px;
+  }
+
+  /* Тосты ниже фиксированной шапки и с крупной кнопкой закрытия */
+  .Vue-Toastification__container.top {
+    top: calc(64px + env(safe-area-inset-top)) !important;
+  }
+
+  .Vue-Toastification__close-button {
+    min-width: 40px !important;
+    min-height: 40px !important;
+  }
+}
+
+@media (min-width: 769px) {
+  .Vue-Toastification__container.top {
+    top: calc(72px + env(safe-area-inset-top)) !important;
+  }
 }

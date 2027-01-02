@@ -198,8 +198,7 @@ const parseAndDisplayGpx = (xml: string) => {
 
 onMounted(() => {
   if (!authStore.isAuthenticated()) {
-    toast.warning("Войдите в аккаунт для создания маршрута")
-    router.push('/auth/login')
+    router.replace({ path: '/auth/login', query: { redirect: '/rides/new' } })
     return
   }
   

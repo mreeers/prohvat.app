@@ -58,7 +58,8 @@ const router = createRouter({
     {
       path: '/rides/new',
       name: 'createRide',
-      component: () => import('../views/CreateRideView.vue')
+      component: () => import('../views/CreateRideView.vue'),
+      meta: { requiresAuth: true }
     },
     {
       // My garage (private — shows only MY vehicles + add button)
