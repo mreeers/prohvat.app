@@ -22,6 +22,10 @@ const router = createRouter({
       component: () => import('../views/LoginView.vue')
     },
     {
+      path: '/login',
+      redirect: (to) => ({ path: '/auth/login', query: to.query })
+    },
+    {
       path: '/auth/register',
       name: 'register',
       component: () => import('../views/RegisterView.vue')
@@ -119,6 +123,11 @@ const router = createRouter({
       name: 'messages',
       component: () => import('../views/MessagesView.vue'),
       meta: { requiresAuth: true }
+    },
+    {
+      path: '/:pathMatch(.*)*',
+      name: 'not-found',
+      component: () => import('../views/NotFoundView.vue')
     }
   ]
 })

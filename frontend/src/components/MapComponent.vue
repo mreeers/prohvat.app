@@ -10,6 +10,7 @@ import { signalRService } from '../services/signalr'
 import { resolveMediaUrl } from '../config/env'
 import { getBestPosition } from '../services/native'
 import { escapeHtml, sanitizeUrl } from '../utils/html'
+import { friendlyApiError } from '../utils/errors'
 import RideDetailModal from './RideDetailModal.vue'
 
 const props = defineProps<{
@@ -204,9 +205,9 @@ const quickStartOptions = [
   { id: 'today19', label: 'Сегодня 19:00' }
 ]
 const quickComplexityOptions = [
-  { value: 1, label: 'Лайт' },
-  { value: 2, label: 'Средний' },
-  { value: 3, label: 'Хард' }
+  { value: 1, label: 'Лёгкая' },
+  { value: 2, label: 'Средняя' },
+  { value: 3, label: 'Сложная' }
 ]
 
 const complexityColors: Record<number, string> = {
@@ -218,11 +219,21 @@ const complexityColors: Record<number, string> = {
 }
 
 const complexityLabels: Record<number, string> = {
-  1: 'Лайт',
-  2: 'Средний',
-  3: 'Хард',
-  4: 'Эксперт',
-  5: 'Экстрим'
+  1: 'Лёгкая',
+  2: 'Средняя',
+  3: 'Сложная',
+  4: 'Очень сложная',
+  5: 'Экстремальная'
+}
+
+// Мягкое приглашение войти для гостя
+const guestPromptMessage = ref('')
+const requireAuth = (message: string) => {
+  guestPromptMessage.value = message
+}
+const goToLogin = () => {
+  guestPromptMessage.value = ''
+  router.push({ path: '/auth/login', query: { redirect: route.fullPath || '/' } })
 }
 
 const setSeason = (season: 'enduro' | 'snowmobile') => {
@@ -324,6 +335,10 @@ const centerOnMyGps = async () => {
 }
 
 const openCreateSpot = () => {
+  if (!authStore.isAuthenticated()) {
+    requireAuth('Войдите, чтобы добавить спот на карту и делиться любимыми местами.')
+    return
+  }
   if (map) {
     const center = map.getCenter()
     createLat.value = center[0]
@@ -355,8 +370,7 @@ const ensureQuickCategories = async () => {
 
 const openQuickRide = () => {
   if (!authStore.isAuthenticated()) {
-    toast.warning('Войдите в аккаунт, чтобы создать быстрый выезд')
-    router.push('/auth/login')
+    requireAuth('Войдите, чтобы создать быстрый выезд — райдеры рядом получат уведомление.')
     return
   }
   showCreateForm.value = false
@@ -406,10 +420,29 @@ const getQuickEventDate = () => {
   return today19
 }
 
+const toggleCompanyPopover = () => {
+  if (!authStore.isAuthenticated()) {
+    requireAuth('Войдите, чтобы отметить на карте, что ищете компанию.')
+    return
+  }
+  showCompanyPopover.value = !showCompanyPopover.value
+  showCreateForm.value = false
+  showQuickRide.value = false
+  showCityPicker.value = false
+}
+
+const goToNewRide = () => {
+  if (!authStore.isAuthenticated()) {
+    requireAuth('Войдите, чтобы создать покатушку и пригласить райдеров.')
+    return
+  }
+  router.push('/rides/new')
+}
+
 const submitQuickRide = async () => {
   quickError.value = ''
   if (!authStore.isAuthenticated()) {
-    router.push('/auth/login')
+    requireAuth('Войдите, чтобы создать быстрый выезд.')
     return
   }
   if (!Number.isFinite(quickLat.value) || !Number.isFinite(quickLng.value)) {
@@ -480,7 +513,8 @@ const submitQuickRide = async () => {
       }
     }
   } catch (err: any) {
-    quickError.value = err.response?.data?.Error || err.response?.data?.error || 'Не удалось создать быстрый выезд'
+    console.error('Failed to create quick ride', err)
+    quickError.value = friendlyApiError(err, 'Не удалось создать быстрый выезд')
   } finally {
     quickSubmitting.value = false
   }
@@ -488,7 +522,7 @@ const submitQuickRide = async () => {
 
 const toggleCompanyMode = async (enable: boolean) => {
   if (!authStore.isAuthenticated()) {
-    router.push('/auth/login')
+    requireAuth('Войдите, чтобы отметить на карте, что ищете компанию.')
     return
   }
 
@@ -541,7 +575,8 @@ const toggleCompanyMode = async (enable: boolean) => {
 
     await fetchActiveRiders()
   } catch (err: any) {
-    toast.error(err.response?.data?.Error || 'Не удалось обновить статус')
+    console.error('Failed to update company status', err)
+    toast.error(friendlyApiError(err, 'Не удалось обновить статус'))
   } finally {
     savingCompany.value = false
   }
@@ -555,7 +590,7 @@ const showNearbyCompanyInSheet = () => {
 
 const joinCompanyWithRider = async (rider: any) => {
   if (!authStore.isAuthenticated()) {
-    router.push('/auth/login')
+    requireAuth(`Войдите, чтобы написать @${rider.username} и договориться о покатушке.`)
     return
   }
 
@@ -565,7 +600,8 @@ const joinCompanyWithRider = async (rider: any) => {
     toast.success(`Отправили сообщение @${rider.username}! Открываем чат...`)
     await router.push('/messages')
   } catch (err: any) {
-    toast.error(err.response?.data?.Error || 'Не удалось отправить запрос')
+    console.error('Failed to join company with rider', err)
+    toast.error(friendlyApiError(err, 'Не удалось отправить запрос'))
   } finally {
     joiningUserId.value = null
   }
@@ -632,7 +668,8 @@ const deleteSpot = async (spot: any) => {
     updateMapMarkers()
     toast.success('Спот удалён')
   } catch (err: any) {
-    toast.error(err.response?.data?.Error || err.response?.data?.error || 'Не удалось удалить спот')
+    console.error('Failed to delete spot', err)
+    toast.error(friendlyApiError(err, 'Не удалось удалить спот'))
   } finally {
     removingSpotId.value = null
   }
@@ -658,13 +695,16 @@ const fetchActiveSos = async () => {
   }
 }
 
+const creatingSpot = ref(false)
 const createSpot = async () => {
+  if (creatingSpot.value) return
   createError.value = ''
   if (!newTitle.value.trim()) {
     createError.value = 'Введите название спота'
     return
   }
 
+  creatingSpot.value = true
   try {
     await api.post('/spots', {
       title: newTitle.value,
@@ -681,8 +721,40 @@ const createSpot = async () => {
     newComplexity.value = 1
     if (map) fetchEvents(map.getBounds())
   } catch (err: any) {
-    createError.value = err.response?.data?.Error || 'Ошибка при добавлении спота'
+    console.error('Failed to create spot', err)
+    createError.value = friendlyApiError(err, 'Не удалось добавить спот')
+  } finally {
+    creatingSpot.value = false
   }
+}
+
+const makeAvatarFallback = (username?: string) => {
+  const letter = escapeHtml((username || 'Р').charAt(0).toUpperCase())
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#ff5a1f"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="Arial, sans-serif" font-size="28" font-weight="700">${letter}</text></svg>`
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+}
+
+const closeTransientPanels = () => {
+  showCityPicker.value = false
+  showCompanyPopover.value = false
+  showQuickRide.value = false
+  showCreateForm.value = false
+}
+
+const handleMapKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape') {
+    guestPromptMessage.value = ''
+    closeTransientPanels()
+  }
+}
+
+const handleDocumentClick = (event: MouseEvent) => {
+  const target = event.target as HTMLElement | null
+  if (!target) return
+  if (target.closest('.city-picker-panel, .city-pill-btn, .company-popover, .tac-company-btn, .quick-ride-panel, .tac-quick-btn, .create-form, .tac-action-btn, .close-form-btn, .skill-selector, .form-actions')) {
+    return
+  }
+  closeTransientPanels()
 }
 
 const updateMapMarkers = () => {
@@ -745,7 +817,7 @@ const updateMapMarkers = () => {
     const isMe = rider.userId === authStore.user?.userId
     const isStreet = rider.vehicleCategoryName === 'Дорожный мотоцикл'
     const ringColor = isLooking ? '#12b76a' : (isStreet ? '#00c8ff' : '#ff5a1f')
-    const fallbackAvatar = 'https://ui-avatars.com/api/?name=' + encodeURIComponent(rider.username || 'rider')
+    const fallbackAvatar = makeAvatarFallback(rider.username)
     const avatar = rider.avatarUrl
       ? sanitizeUrl(resolveMediaUrl(rider.avatarUrl), fallbackAvatar)
       : fallbackAvatar
@@ -809,7 +881,7 @@ const updateMapMarkers = () => {
     const ringColor = isMe ? '#ff5a1f' : '#12b76a'
     const speedNum = Math.round(rider.speedKmh || 0)
     const speedChip = speedNum > 0 ? `${speedNum} км/ч` : 'LIVE'
-    const fallbackAvatar = 'https://ui-avatars.com/api/?name=' + encodeURIComponent(rider.username || 'rider')
+    const fallbackAvatar = makeAvatarFallback(rider.username)
     const avatar = rider.avatarUrl
       ? sanitizeUrl(resolveMediaUrl(rider.avatarUrl), fallbackAvatar)
       : fallbackAvatar
@@ -1000,13 +1072,14 @@ const initMap = async () => {
       controls: []
     })
 
-    // Place controls safely below top tactical bar
+    // Place controls safely below top tactical bar (на узких экранах панель занимает две строки)
+    const narrow = window.innerWidth <= 480
     map.controls.add('zoomControl', {
       size: 'small',
-      position: { right: 10, top: 72 }
+      position: { right: 10, top: narrow ? 118 : 72 }
     })
     map.controls.add('typeSelector', {
-      position: { right: 10, top: 158 }
+      position: { right: 10, top: narrow ? 204 : 158 }
     })
 
     map.setType('yandex#hybrid')
@@ -1016,7 +1089,11 @@ const initMap = async () => {
     })
 
     map.events.add('click', (e: any) => {
-      if (!authStore.isAuthenticated()) return
+      closeTransientPanels()
+      if (!authStore.isAuthenticated()) {
+        requireAuth('Войдите, чтобы добавить спот или выбрать точку сбора на карте.')
+        return
+      }
       const coords = e.get('coords')
       if (showQuickRide.value) {
         quickLat.value = coords[0]
@@ -1063,6 +1140,8 @@ onMounted(() => {
 
   signalRService.on('ReceiveSosAlert', onSosChanged)
   signalRService.on('SosResolved', onSosChanged)
+  window.addEventListener('keydown', handleMapKeydown)
+  document.addEventListener('click', handleDocumentClick, true)
 
   if (navigator.geolocation && authStore.isAuthenticated()) {
     navigator.geolocation.getCurrentPosition(async (position) => {
@@ -1143,6 +1222,8 @@ onUnmounted(() => {
   if (locationInterval) clearInterval(locationInterval)
   signalRService.off('ReceiveSosAlert', onSosChanged)
   signalRService.off('SosResolved', onSosChanged)
+  window.removeEventListener('keydown', handleMapKeydown)
+  document.removeEventListener('click', handleDocumentClick, true)
   if (map) {
     map.destroy()
   }
@@ -1183,21 +1264,19 @@ onUnmounted(() => {
         >
           {{ gpsBusy ? '…' : '🎯' }}
         </button>
-        <template v-if="authStore.isAuthenticated()">
-          <button
-            class="tac-company-btn"
-            :class="{ active: isLookingForCompany }"
-            @click="showCompanyPopover = !showCompanyPopover; showCreateForm = false"
-            title="Ищу компанию на покатушку"
-          >
-            🤝 <span class="company-btn-text">{{ isLookingForCompany ? 'Ищу!' : 'Компания' }}</span>
-          </button>
-          <button class="tac-action-btn" @click="openCreateSpot">+ Спот</button>
-          <button class="tac-action-btn quick tac-quick-btn" title="Быстрый выезд" @click="openQuickRide">
-            <span class="quick-btn-icon">⚡</span><span class="quick-btn-text">Выезд</span>
-          </button>
-          <router-link to="/rides/new" class="tac-action-btn primary">+ Рейд</router-link>
-        </template>
+        <button
+          class="tac-company-btn"
+          :class="{ active: isLookingForCompany }"
+          @click="toggleCompanyPopover"
+          title="Ищу компанию на покатушку"
+        >
+          🤝 <span class="company-btn-text">{{ isLookingForCompany ? 'Ищу!' : 'Компания' }}</span>
+        </button>
+        <button class="tac-action-btn" @click="openCreateSpot">+ Спот</button>
+        <button class="tac-action-btn quick tac-quick-btn" title="Быстрый выезд" @click="openQuickRide">
+          <span class="quick-btn-icon">⚡</span><span class="quick-btn-text">Выезд</span>
+        </button>
+        <button class="tac-action-btn primary" @click="goToNewRide">+ Рейд</button>
       </div>
     </div>
 
@@ -1414,8 +1493,10 @@ onUnmounted(() => {
       <div v-if="createError" class="form-error">⚠️ {{ createError }}</div>
 
       <div class="form-actions">
-        <button @click="showCreateForm = false" class="btn-secondary">Отмена</button>
-        <button @click="createSpot" class="btn-primary save-spot-btn">Сохранить</button>
+        <button @click="showCreateForm = false" class="btn-secondary" :disabled="creatingSpot">Отмена</button>
+        <button @click="createSpot" class="btn-primary save-spot-btn" :disabled="creatingSpot">
+          {{ creatingSpot ? 'Сохранение...' : 'Сохранить' }}
+        </button>
       </div>
     </div>
 
@@ -1532,7 +1613,7 @@ onUnmounted(() => {
                   :class="{ active: rideComplexityFilter === 1 }"
                   @click="rideComplexityFilter = 1"
                 >
-                  Лайт
+                  Лёгкая
                 </button>
                 <button
                   type="button"
@@ -1540,7 +1621,7 @@ onUnmounted(() => {
                   :class="{ active: rideComplexityFilter === 2 }"
                   @click="rideComplexityFilter = 2"
                 >
-                  Средний
+                  Средняя
                 </button>
                 <button
                   type="button"
@@ -1548,7 +1629,7 @@ onUnmounted(() => {
                   :class="{ active: rideComplexityFilter === 3 }"
                   @click="rideComplexityFilter = 3"
                 >
-                  Хард
+                  Сложная
                 </button>
               </div>
             </div>
@@ -1739,6 +1820,22 @@ onUnmounted(() => {
       @removed="onRideRemoved"
       @left="onRideLeft"
     />
+
+    <!-- Мягкое приглашение войти для гостя -->
+    <teleport to="body">
+      <div v-if="guestPromptMessage" class="guest-prompt-backdrop" @click.self="guestPromptMessage = ''">
+        <div class="guest-prompt-card" role="dialog" aria-modal="true" aria-label="Вход на сайт">
+          <button class="guest-prompt-close" type="button" aria-label="Закрыть" @click="guestPromptMessage = ''">✕</button>
+          <div class="guest-prompt-icon">🏍️</div>
+          <h3>Войдите, чтобы продолжить</h3>
+          <p>{{ guestPromptMessage }}</p>
+          <div class="guest-prompt-actions">
+            <button type="button" class="btn-secondary" @click="guestPromptMessage = ''">Позже</button>
+            <button type="button" class="btn-primary" @click="goToLogin">Войти</button>
+          </div>
+        </div>
+      </div>
+    </teleport>
   </div>
 </template>
 
@@ -2788,6 +2885,73 @@ onUnmounted(() => {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
 }
 
+.guest-prompt-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1800;
+  background: rgba(5, 7, 10, 0.78);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+}
+.guest-prompt-card {
+  position: relative;
+  width: 100%;
+  max-width: 380px;
+  max-height: 85vh;
+  overflow-y: auto;
+  padding: 24px 20px 20px;
+  border-radius: 16px;
+  background: #141820;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65);
+  color: #fff;
+  text-align: center;
+}
+.guest-prompt-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 1rem;
+  cursor: pointer;
+}
+.guest-prompt-icon { font-size: 2.2rem; margin-bottom: 8px; }
+.guest-prompt-card h3 { margin: 0 0 8px; font-size: 1.15rem; }
+.guest-prompt-card p { margin: 0 0 18px; color: var(--text-muted); font-size: 0.9rem; line-height: 1.5; }
+.guest-prompt-actions { display: flex; gap: 10px; justify-content: center; }
+.guest-prompt-actions button { flex: 1; min-height: 44px; font-weight: 700; }
+.guest-prompt-actions .btn-secondary { background: #1c222e; border: 1px solid rgba(255, 255, 255, 0.16); color: #fff; border-radius: 9px; }
+.guest-prompt-actions .btn-primary { background: var(--accent-primary); border: none; color: #fff; border-radius: 9px; }
+
+@media (max-width: 480px) {
+  .tactical-map-bar {
+    flex-wrap: wrap;
+    row-gap: 5px;
+  }
+  .bar-actions {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+  .city-pill-btn { top: 112px; }
+  .company-match-banner { top: 112px; }
+  .city-picker-panel,
+  .company-popover,
+  .quick-ride-panel,
+  .create-form {
+    top: 152px;
+    max-height: calc(100% - 190px);
+  }
+}
+
 @media (max-width: 768px) {
   .company-btn-text {
     display: none;
@@ -2810,8 +2974,9 @@ onUnmounted(() => {
   }
 
   .seg-btn {
-    padding: 6px 7px;
-    font-size: 0.72rem;
+    min-height: 40px;
+    padding: 6px 8px;
+    font-size: 0.74rem;
   }
 
   .bar-actions {
@@ -2820,33 +2985,78 @@ onUnmounted(() => {
   }
 
   .tac-icon-btn {
-    min-width: 32px;
-    width: 32px;
-    height: 32px;
-    font-size: 0.9rem;
+    min-width: 44px;
+    width: 44px;
+    height: 44px;
+    font-size: 0.95rem;
     padding: 0;
   }
 
   .tac-company-btn {
-    height: 32px;
-    min-width: 32px;
-    padding: 0 7px;
-    font-size: 0.8rem;
+    height: 44px;
+    min-width: 44px;
+    padding: 0 8px;
+    font-size: 0.85rem;
   }
 
   .tac-action-btn {
-    height: 32px;
-    padding: 0 7px;
-    font-size: 0.72rem;
+    height: 44px;
+    padding: 0 8px;
+    font-size: 0.75rem;
   }
 
   .tac-quick-btn {
-    min-width: 32px;
-    padding: 0 6px;
+    min-width: 44px;
+    padding: 0 8px;
   }
 
   .quick-btn-text {
     display: none;
+  }
+
+  .close-form-btn {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+  }
+
+  .quick-gps-btn,
+  .quick-chip,
+  .skill-btn,
+  .banner-show-btn {
+    min-height: 40px;
+  }
+
+  .banner-close-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .input-field {
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+
+  .summary-chip {
+    min-height: 40px;
+  }
+
+  .sheet-chevron {
+    width: 44px;
+    height: 44px;
+  }
+
+  .sheet-tabs button {
+    min-height: 44px;
+  }
+
+  .mini-btn {
+    min-height: 40px;
+  }
+
+  .form-actions button,
+  .btn-company-submit {
+    min-height: 44px;
   }
 
   .quick-ride-panel {
@@ -2880,6 +3090,20 @@ onUnmounted(() => {
     left: 8px;
     right: 8px;
     max-width: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .quick-ride-panel,
+  .create-form {
+    top: 152px;
+    max-height: calc(100% - 190px);
+  }
+  .company-popover,
+  .city-picker-panel {
+    top: 152px;
+    max-height: calc(100% - 190px);
+    overflow-y: auto;
   }
 }
 </style>

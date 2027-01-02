@@ -4,6 +4,7 @@ import api from '../services/api'
 import { useAuthStore } from '../stores/auth'
 import { escapeHtml } from '../utils/html'
 import { useToast } from 'vue-toastification'
+import { friendlyApiError } from '../utils/errors'
 
 const props = defineProps<{
   targetType: number,
@@ -14,43 +15,56 @@ const comments = ref<any[]>([])
 const newComment = ref('')
 const authStore = useAuthStore()
 const toast = useToast()
+const loading = ref(true)
+const loadError = ref('')
+const sending = ref(false)
+const deletingId = ref<string | null>(null)
 
 const fetchComments = async () => {
+  loading.value = true
+  loadError.value = ''
   try {
     const res = await api.get(`/interactions/comments/${props.targetType}/${props.targetId}`)
-    comments.value = res.data || []
+    comments.value = Array.isArray(res.data) ? res.data : []
   } catch (e) {
     console.error('Failed to load comments', e)
+    loadError.value = friendlyApiError(e, 'Не удалось загрузить комментарии')
+  } finally {
+    loading.value = false
   }
 }
 
 const postComment = async () => {
-  if (!newComment.value.trim()) return
+  if (!newComment.value.trim() || sending.value) return
+  sending.value = true
   try {
     await api.post('/interactions/comments', {
       targetId: props.targetId,
       targetType: props.targetType,
-      text: newComment.value
-    }, {
-      headers: { 'Authorization': `Bearer ${authStore.token}` }
+      text: newComment.value.trim()
     })
     newComment.value = ''
     await fetchComments()
   } catch (e: any) {
-    toast.error(e.response?.data?.Error || 'Не удалось отправить комментарий')
+    console.error('Failed to post comment', e)
+    toast.error(friendlyApiError(e, 'Не удалось отправить комментарий'))
+  } finally {
+    sending.value = false
   }
 }
 
 const deleteComment = async (comment: any) => {
-  if (!window.confirm('Удалить этот комментарий?')) return
+  if (deletingId.value || !window.confirm('Удалить этот комментарий?')) return
+  deletingId.value = comment.id
   try {
-    await api.delete(`/interactions/comments/${comment.id}`, {
-      headers: { 'Authorization': `Bearer ${authStore.token}` }
-    })
+    await api.delete(`/interactions/comments/${comment.id}`)
     comments.value = comments.value.filter((c) => c.id !== comment.id)
     toast.success('Комментарий удалён')
   } catch (e: any) {
-    toast.error(e.response?.data?.Error || 'Не удалось удалить комментарий')
+    console.error('Failed to delete comment', e)
+    toast.error(friendlyApiError(e, 'Не удалось удалить комментарий'))
+  } finally {
+    deletingId.value = null
   }
 }
 
@@ -69,8 +83,13 @@ onMounted(() => {
 <template>
   <div class="comments-section">
     <h4>Комментарии ({{ comments.length }})</h4>
-    <div class="comments-list">
-      <div v-if="comments.length === 0" class="no-comments">Пока нет комментариев.</div>
+    <div v-if="loading" class="comments-state"><span class="small-spinner"></span> Загрузка комментариев...</div>
+    <div v-else-if="loadError" class="comments-state error">
+      <span>{{ loadError }}</span>
+      <button type="button" class="btn-retry" @click="fetchComments">Повторить</button>
+    </div>
+    <div v-else class="comments-list">
+      <div v-if="comments.length === 0" class="no-comments">Пока нет комментариев. Будьте первым!</div>
       <div v-for="c in comments" :key="c.id" class="comment">
         <div class="comment-header">
           <router-link :to="'/profile/' + c.username" class="comment-author">@{{ c.username }}</router-link>
@@ -82,16 +101,24 @@ onMounted(() => {
               class="comment-delete"
               title="Удалить комментарий"
               aria-label="Удалить комментарий"
+              :disabled="deletingId === c.id"
               @click="deleteComment(c)"
-            >🗑</button>
+            >{{ deletingId === c.id ? '…' : '🗑' }}</button>
           </div>
         </div>
         <div class="comment-text" v-html="highlightMentions(c.text)"></div>
       </div>
     </div>
     <div class="comment-input-area" v-if="authStore.isAuthenticated()">
-      <textarea v-model="newComment" placeholder="Написать комментарий... (можно упоминать через @username)" class="input-field"></textarea>
-      <button @click="postComment" class="btn-primary mt-2">Отправить</button>
+      <textarea v-model="newComment" placeholder="Написать комментарий... (можно упоминать через @username)" class="input-field" :disabled="sending"></textarea>
+      <button @click="postComment" class="btn-primary mt-2" :disabled="sending || !newComment.trim()">
+        {{ sending ? 'Отправка...' : 'Отправить' }}
+      </button>
+    </div>
+    <div v-else class="guest-comment-prompt">
+      <router-link :to="{ path: '/auth/login', query: { redirect: $route.fullPath } }" class="guest-login-link">
+        Войдите, чтобы оставить комментарий
+      </router-link>
     </div>
   </div>
 </template>
@@ -148,10 +175,50 @@ onMounted(() => {
   border: none;
   color: var(--text-muted);
   cursor: pointer;
-  padding: 2px 4px;
-  font-size: 0.85rem;
-  border-radius: 5px;
+  min-width: 40px;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.9rem;
+  border-radius: 8px;
 }
+.comments-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+.comments-state.error { color: #fda29b; flex-wrap: wrap; }
+.small-spinner {
+  width: 18px; height: 18px;
+  border: 2px solid rgba(255,255,255,0.15);
+  border-top-color: var(--accent-primary);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.btn-retry {
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.16);
+  background: var(--bg-surface-elevated, #1c222e);
+  color: #fff;
+  cursor: pointer;
+}
+.guest-comment-prompt { padding: 10px 0; font-size: 0.88rem; }
+.guest-login-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+.guest-login-link:hover { text-decoration: underline; }
 .comment-delete:hover {
   color: #fda29b;
   background: rgba(217, 45, 32, 0.18);
@@ -178,4 +245,6 @@ onMounted(() => {
   font-family: var(--font-body);
 }
 .mt-2 { margin-top: 8px; }
+.btn-primary { min-height: 44px; }
+.btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
 </style>

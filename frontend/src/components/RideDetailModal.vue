@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed, watch, nextTick } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import api from '../services/api'
 import { useAuthStore } from '../stores/auth'
 import { useLiveRideStore } from '../stores/liveRide'
 import { escapeHtml } from '../utils/html'
 import CommentSection from './CommentSection.vue'
 import { useToast } from 'vue-toastification'
+import { resolveMediaUrl } from '../config/env'
+import { friendlyApiError } from '../utils/errors'
+import { complexityLabel, complexityToNumber } from '../utils/format'
 
 const props = defineProps<{
   ride: any
@@ -16,6 +19,7 @@ const emit = defineEmits(['close', 'joined', 'removed', 'left'])
 const authStore = useAuthStore()
 const liveRideStore = useLiveRideStore()
 const router = useRouter()
+const route = useRoute()
 const toast = useToast()
 
 const liveCountForRide = ref(0)
@@ -37,6 +41,9 @@ const editMaxMembers = ref(10)
 const deletingRide = ref(false)
 const leavingRide = ref(false)
 const sharing = ref(false)
+const joining = ref(false)
+const submittingReview = ref(false)
+const liveBusy = ref(false)
 
 // Weather at meeting point
 const rideWeather = ref<null | {
@@ -66,6 +73,15 @@ const fetchRideWeather = async () => {
   const lng = Number(ride?.startLng)
   const eventDate = new Date(ride?.eventDate)
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Number.isNaN(eventDate.getTime())) {
+    rideWeather.value = null
+    return
+  }
+
+  // Open-Meteo отдаёт прогноз только на ближайшие дни; для старых/далёких дат не шлём запрос
+  const now = Date.now()
+  const minTime = now - 5 * 24 * 60 * 60 * 1000
+  const maxTime = now + 14 * 24 * 60 * 60 * 1000
+  if (eventDate.getTime() < minTime || eventDate.getTime() > maxTime) {
     rideWeather.value = null
     return
   }
@@ -176,7 +192,8 @@ const submitRideReport = async () => {
     showReport.value = false
     toast.success('Жалоба отправлена модераторам')
   } catch (err: any) {
-    reportError.value = err.response?.data?.Error || err.response?.data?.error || 'Не удалось отправить жалобу'
+    console.error('Failed to submit ride report', err)
+    reportError.value = friendlyApiError(err, 'Не удалось отправить жалобу')
   } finally {
     reportSubmitting.value = false
   }
@@ -196,7 +213,7 @@ const startEdit = () => {
   editTitle.value = ride.title || ''
   editDescription.value = ride.description || ''
   editEventDate.value = toLocalDateTimeInput(ride.eventDate)
-  editComplexity.value = Number(ride.complexity) || 1
+  editComplexity.value = complexityToNumber(ride.complexity)
   editMaxMembers.value = Number(ride.maxMembers) || 10
   editError.value = ''
   editing.value = true
@@ -231,7 +248,8 @@ const saveEdit = async () => {
     toast.success('Покатушка обновлена!')
     await fetchRideData()
   } catch (err: any) {
-    editError.value = err.response?.data?.Error || err.response?.data?.error || 'Не удалось обновить покатушку.'
+    console.error('Failed to update ride', err)
+    editError.value = friendlyApiError(err, 'Не удалось обновить покатушку.')
   } finally {
     savingEdit.value = false
   }
@@ -245,7 +263,8 @@ const deleteRide = async () => {
     toast.success('Покатушка удалена')
     emit('removed', currentRideId.value)
   } catch (err: any) {
-    toast.error(err.response?.data?.Error || err.response?.data?.error || 'Не удалось удалить покатушку.')
+    console.error('Failed to delete ride', err)
+    toast.error(friendlyApiError(err, 'Не удалось удалить покатушку.'))
   } finally {
     deletingRide.value = false
   }
@@ -260,7 +279,8 @@ const leaveRide = async () => {
     toast.success('Вы покинули заезд')
     emit('left', currentRideId.value)
   } catch (err: any) {
-    toast.error(err.response?.data?.Error || err.response?.data?.error || 'Не удалось покинуть заезд.')
+    console.error('Failed to leave ride', err)
+    toast.error(friendlyApiError(err, 'Не удалось покинуть заезд.'))
   } finally {
     leavingRide.value = false
   }
@@ -274,7 +294,8 @@ const checkInRide = async (status: string) => {
     toast.success(status === 'None' ? 'Чек-ин сброшен' : 'Статус на точке сбора обновлён')
     await fetchRideData()
   } catch (err: any) {
-    toast.error(err.response?.data?.Error || err.response?.data?.error || 'Не удалось обновить чек-ин.')
+    console.error('Failed to check in', err)
+    toast.error(friendlyApiError(err, 'Не удалось обновить чек-ин.'))
   } finally {
     savingCheckIn.value = false
   }
@@ -328,12 +349,6 @@ const isOrganizer = computed(() => {
   return authStore.user.userId === orgId
 })
 
-const complexityLabels: Record<string, string> = {
-  Easy: 'Легкий',
-  Middle: 'Средний',
-  Hard: 'Хард-экстрим'
-}
-
 const fetchRideData = async () => {
   loadingRide.value = true
   try {
@@ -345,11 +360,14 @@ const fetchRideData = async () => {
     newReport.value = res.data.report || ''
     void fetchRideWeather()
 
-    // Fetch reviews
+    // Fetch reviews: отсутствие отзывов (404) — это нормальное пустое состояние
     try {
       const revRes = await api.get(`/social/reviews/${rideId}`)
-      reviews.value = revRes.data || []
-    } catch {
+      reviews.value = Array.isArray(revRes.data) ? revRes.data : []
+    } catch (err: any) {
+      if (err?.response?.status !== 404) {
+        console.error('Failed to load reviews', err)
+      }
       reviews.value = []
     }
 
@@ -497,7 +515,9 @@ const joinRide = async () => {
     toast.warning('Войдите, чтобы присоединиться к покатушке.')
     return
   }
+  if (joining.value) return
   const rideId = props.ride.id || props.ride.targetId
+  joining.value = true
   try {
     await api.post(`/rides/${rideId}/join`, {})
     isMember.value = true
@@ -505,7 +525,10 @@ const joinRide = async () => {
     emit('joined', rideId)
     await fetchRideData()
   } catch (e: any) {
-    toast.error(e.response?.data?.Error || 'Ошибка при присоединении.')
+    console.error('Failed to join ride', e)
+    toast.error(friendlyApiError(e, 'Не удалось присоединиться к покатушке.'))
+  } finally {
+    joining.value = false
   }
 }
 
@@ -527,19 +550,23 @@ const updateStatus = async () => {
 }
 
 const submitReview = async () => {
-  if (!newReviewText.value.trim()) return
+  if (!newReviewText.value.trim() || submittingReview.value) return
   const rideId = props.ride.id || props.ride.targetId
+  submittingReview.value = true
   try {
     await api.post('/social/reviews', {
       targetId: rideId,
-      text: newReviewText.value,
+      text: newReviewText.value.trim(),
       rating: newReviewRating.value
     })
     newReviewText.value = ''
     toast.success('Отзыв опубликован!')
     await fetchRideData()
   } catch (e: any) {
-    toast.error('Не удалось отправить отзыв')
+    console.error('Failed to submit review', e)
+    toast.error(friendlyApiError(e, 'Не удалось отправить отзыв'))
+  } finally {
+    submittingReview.value = false
   }
 }
 
@@ -549,16 +576,34 @@ const isThisRideLive = computed(() => {
 })
 
 const startOrWatchLive = async (broadcast: boolean) => {
-  const ride = fullRide.value || props.ride
-  const rideId = ride.id || ride.targetId
-  await liveRideStore.startLiveRide(rideId, ride.title || 'Рейд', isOrganizer.value, broadcast)
-  const startLat = ride.startLat || ride.startPoint?.y
-  const startLng = ride.startLng || ride.startPoint?.x
-  emit('close')
-  await router.push({
-    path: '/',
-    query: startLat && startLng ? { lat: String(startLat), lng: String(startLng), zoom: '14' } : undefined
-  })
+  if (liveBusy.value) return
+  liveBusy.value = true
+  try {
+    const ride = fullRide.value || props.ride
+    const rideId = ride.id || ride.targetId
+    await liveRideStore.startLiveRide(rideId, ride.title || 'Рейд', isOrganizer.value, broadcast)
+    const startLat = ride.startLat || ride.startPoint?.y
+    const startLng = ride.startLng || ride.startPoint?.x
+    emit('close')
+    await router.push({
+      path: '/',
+      query: startLat && startLng ? { lat: String(startLat), lng: String(startLng), zoom: '14' } : undefined
+    })
+  } catch (err: any) {
+    console.error('Failed to start live tracking', err)
+    toast.error(friendlyApiError(err, 'Не удалось запустить Live-трекинг'))
+  } finally {
+    liveBusy.value = false
+  }
+}
+
+const loginRedirect = computed(() => ({
+  path: '/auth/login',
+  query: { redirect: route.fullPath || `/?rideId=${currentRideId.value}` }
+}))
+
+const handleModalKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape') emit('close')
 }
 
 const openLiveMap = async () => {
@@ -585,9 +630,13 @@ const formatDate = (dateStr: string) => {
 
 onMounted(() => {
   fetchRideData()
+  window.addEventListener('keydown', handleModalKeydown)
+  document.body.style.overflow = 'hidden'
 })
 
 onUnmounted(() => {
+  window.removeEventListener('keydown', handleModalKeydown)
+  document.body.style.overflow = ''
   if (modalMap) {
     modalMap.destroy()
     modalMap = null
@@ -615,7 +664,7 @@ watch(activeTab, async (val) => {
           <span class="ride-category-pill">{{ (fullRide || ride).categoryName || 'Покатушка' }}</span>
           <h2>{{ (fullRide || ride).title }}</h2>
         </div>
-        <button class="close-btn" @click="emit('close')">×</button>
+        <button class="close-btn" aria-label="Закрыть покатушку" @click="emit('close')">×</button>
       </div>
 
       <!-- CRUD & Share Actions -->
@@ -793,7 +842,7 @@ watch(activeTab, async (val) => {
             <div class="detail-card glass-panel">
               <span class="detail-label">Сложность прохвата</span>
               <span class="detail-val complexity-text">
-                ⚡ {{ complexityLabels[(fullRide || ride).complexity] || (fullRide || ride).complexity }}
+                ⚡ {{ complexityLabel((fullRide || ride).complexity) }}
               </span>
             </div>
             <div class="detail-card glass-panel">
@@ -820,14 +869,21 @@ watch(activeTab, async (val) => {
           </div>
 
           <!-- Join CTA -->
-          <div class="join-action-box" v-if="authStore.isAuthenticated() && !isOrganizer">
-            <button
-              v-if="!isMember"
-              class="btn-join-primary"
-              @click="joinRide"
-            >
-              🏍️ Присоединиться к покатушке
-            </button>
+          <div class="join-action-box" v-if="!isOrganizer">
+            <template v-if="!authStore.isAuthenticated()">
+              <router-link :to="loginRedirect" class="btn-join-primary guest-join-link">
+                🏍️ Войти, чтобы присоединиться
+              </router-link>
+            </template>
+            <template v-else-if="!isMember">
+              <button
+                class="btn-join-primary"
+                :disabled="joining"
+                @click="joinRide"
+              >
+                {{ joining ? 'Присоединяем...' : '🏍️ Присоединиться к покатушке' }}
+              </button>
+            </template>
             <div v-else class="joined-badge">
               ✅ Вы в списке участников этого заезда!
             </div>
@@ -880,10 +936,10 @@ watch(activeTab, async (val) => {
                 <button class="btn-live-stop" @click="stopLiveNow">⏹ Стоп</button>
               </template>
               <template v-else>
-                <button v-if="authStore.isAuthenticated()" class="btn-live-primary" @click="startOrWatchLive(true)">
-                  🚀 Выехать в Live
+                <button v-if="authStore.isAuthenticated()" class="btn-live-primary" :disabled="liveBusy" @click="startOrWatchLive(true)">
+                  {{ liveBusy ? 'Запуск...' : '🚀 Выехать в Live' }}
                 </button>
-                <button class="btn-live-watch" @click="startOrWatchLive(false)">
+                <button class="btn-live-watch" :disabled="liveBusy" @click="startOrWatchLive(false)">
                   👁️ Наблюдать
                 </button>
               </template>
@@ -904,7 +960,7 @@ watch(activeTab, async (val) => {
                 {{ savingStatus ? 'Сохранение...' : 'Обновить статус' }}
               </button>
             </div>
-            <div v-if="newStatus === 2 || newStatus === 3" class="mt-2">
+            <div v-if="newStatus === 2 || newStatus === 3" class="report-textarea-wrap">
               <textarea
                 v-model="newReport"
                 placeholder="Итоговый отчет о заезде или причина отмены..."
@@ -927,8 +983,10 @@ watch(activeTab, async (val) => {
             >
               <img
                 v-if="member.avatarUrl"
-                :src="member.avatarUrl.startsWith('http') ? member.avatarUrl : '/s3' + member.avatarUrl"
+                :src="resolveMediaUrl(member.avatarUrl)"
                 class="member-avatar"
+                :alt="member.name || member.username || 'Участник'"
+                @error="member.avatarUrl = ''"
               />
               <div v-else class="avatar-placeholder">
                 {{ (member.name || member.username || 'R').charAt(0).toUpperCase() }}
@@ -976,7 +1034,9 @@ watch(activeTab, async (val) => {
               placeholder="Как прошел заезд? Сложность трассы, организация..."
               class="input-textarea"
             ></textarea>
-            <button class="btn-primary-sm" @click="submitReview">Отправить отзыв</button>
+            <button class="btn-primary-sm" :disabled="submittingReview || !newReviewText.trim()" @click="submitReview">
+              {{ submittingReview ? 'Отправка...' : 'Отправить отзыв' }}
+            </button>
           </div>
 
           <div class="reviews-list">
@@ -1071,11 +1131,12 @@ watch(activeTab, async (val) => {
   width: 100vw;
   height: 100vh;
   background: rgba(0, 0, 0, 0.75);
-  z-index: 1200;
+  z-index: 1500;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 20px;
+  box-sizing: border-box;
 }
 
 @media (max-width: 768px) {
@@ -1086,9 +1147,44 @@ watch(activeTab, async (val) => {
 
   .modal-content {
     max-width: 100%;
-    max-height: 92vh;
+    max-height: calc(100dvh - 40px);
+    height: auto;
     border-radius: 22px 22px 0 0;
     border-bottom: none;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .modal-tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+    white-space: nowrap;
+  }
+
+  .modal-tabs::-webkit-scrollbar { display: none; }
+
+  .modal-tabs button {
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 10px 12px;
+    font-size: 0.82rem;
+  }
+
+  .close-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .btn-action-share,
+  .btn-action-edit,
+  .btn-action-danger,
+  .btn-action-report,
+  .btn-join-primary,
+  .btn-live-primary,
+  .btn-live-watch,
+  .btn-live-stop,
+  .btn-save-status,
+  .checkin-btn {
+    min-height: 44px;
   }
 
   .modal-actions-row {
@@ -1171,6 +1267,12 @@ watch(activeTab, async (val) => {
   color: #888;
   cursor: pointer;
   transition: color 0.2s;
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .close-btn:hover {
@@ -1183,7 +1285,13 @@ watch(activeTab, async (val) => {
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   padding: 0 16px;
   gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
+
+.modal-tabs::-webkit-scrollbar { display: none; }
 
 .modal-tabs button {
   background: transparent;
@@ -1194,6 +1302,8 @@ watch(activeTab, async (val) => {
   cursor: pointer;
   border-bottom: 2px solid transparent;
   transition: all 0.2s;
+  flex: 0 0 auto;
+  min-height: 44px;
 }
 
 .modal-tabs button:hover {
@@ -1210,6 +1320,27 @@ watch(activeTab, async (val) => {
   padding: 22px 24px;
   overflow-y: auto;
   flex: 1;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+.report-textarea-wrap { margin-top: 8px; }
+
+.guest-join-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.btn-join-primary:disabled,
+.btn-primary-sm:disabled,
+.btn-live-primary:disabled,
+.btn-live-watch:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .modal-actions-row {

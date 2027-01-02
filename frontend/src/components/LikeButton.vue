@@ -2,6 +2,8 @@
 import { ref, onMounted } from 'vue'
 import api from '../services/api'
 import { useAuthStore } from '../stores/auth'
+import { useToast } from 'vue-toastification'
+import { friendlyApiError } from '../utils/errors'
 
 const props = defineProps<{
   targetType: number,
@@ -9,6 +11,7 @@ const props = defineProps<{
 }>()
 
 const authStore = useAuthStore()
+const toast = useToast()
 const likesCount = ref(0)
 const isLiked = ref(false)
 const isLoading = ref(false)
@@ -23,8 +26,12 @@ const fetchLikes = async () => {
 }
 
 const toggleLike = async () => {
-  if (!authStore.isAuthenticated() || isLoading.value) return
-  
+  if (isLoading.value) return
+  if (!authStore.isAuthenticated()) {
+    toast.warning('Войдите в аккаунт, чтобы ставить лайки')
+    return
+  }
+
   isLoading.value = true
   try {
     // Optimistic UI update could be added here, but let's do it safely for now
@@ -44,6 +51,7 @@ const toggleLike = async () => {
     }
   } catch (e) {
     console.error("Failed to toggle like", e)
+    toast.error(friendlyApiError(e, 'Не удалось поставить лайк'))
   } finally {
     isLoading.value = false
   }
@@ -58,6 +66,7 @@ onMounted(() => {
   <button 
     class="like-btn" 
     :class="{ 'liked': isLiked, 'disabled': !authStore.isAuthenticated() }"
+    :disabled="isLoading"
     @click="toggleLike"
     :title="!authStore.isAuthenticated() ? 'Войдите, чтобы поставить лайк' : ''"
   >
@@ -75,6 +84,7 @@ onMounted(() => {
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 20px;
   padding: 4px 12px;
+  min-height: 40px;
   color: white;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -111,6 +121,10 @@ onMounted(() => {
 
 .disabled {
   cursor: not-allowed;
+  opacity: 0.6;
+}
+.like-btn:disabled {
+  cursor: wait;
   opacity: 0.6;
 }
 

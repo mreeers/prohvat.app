@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import api from '../services/api'
 import { useAuthStore } from '../stores/auth'
 import { isTelegramMiniApp } from '../services/telegram'
+import { friendlyApiError } from '../utils/errors'
 
 const props = defineProps<{
   redirect?: string
@@ -34,10 +35,8 @@ const handleTelegramAuth = async (user: Record<string, unknown>) => {
       errorMsg.value = 'Не удалось выполнить вход через Telegram.'
     }
   } catch (err: any) {
-    errorMsg.value =
-      err?.response?.data?.Error ||
-      err?.response?.data?.error ||
-      'Не удалось выполнить вход через Telegram.'
+    console.error('Telegram login failed', err)
+    errorMsg.value = friendlyApiError(err, 'Не удалось выполнить вход через Telegram.')
   } finally {
     loading.value = false
   }

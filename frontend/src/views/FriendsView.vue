@@ -2,12 +2,18 @@
 import { ref, onMounted, computed } from 'vue'
 import api from '../services/api'
 import { useAuthStore } from '../stores/auth'
+import { resolveMediaUrl } from '../config/env'
+import { friendlyApiError } from '../utils/errors'
+import { useToast } from 'vue-toastification'
 
 const authStore = useAuthStore()
+const toast = useToast()
 const activeTab = ref<'all' | 'requests'>('all')
 
 const friends = ref<any[]>([])
 const loading = ref(false)
+const loadError = ref('')
+const busyId = ref<string | null>(null)
 
 const filteredFriends = computed(() => {
   if (activeTab.value === 'requests') {
@@ -19,13 +25,46 @@ const filteredFriends = computed(() => {
 const fetchFriends = async () => {
   if (!authStore.isAuthenticated()) return
   loading.value = true
+  loadError.value = ''
   try {
     const res = await api.get(`/profile/${authStore.user?.userId}/friends`)
-    friends.value = res.data || []
+    friends.value = Array.isArray(res.data) ? res.data : []
   } catch (err) {
     console.error('Failed to load friends', err)
+    loadError.value = friendlyApiError(err, 'Не удалось загрузить список друзей')
   } finally {
     loading.value = false
+  }
+}
+
+const acceptRequest = async (friend: any) => {
+  if (busyId.value) return
+  busyId.value = friend.id
+  try {
+    await api.post(`/profile/friends/${friend.id}`, {})
+    friend.status = 1
+    toast.success(`Теперь вы друзья с @${friend.username}`)
+  } catch (err) {
+    console.error('Failed to accept friend request', err)
+    toast.error(friendlyApiError(err, 'Не удалось принять заявку'))
+  } finally {
+    busyId.value = null
+  }
+}
+
+const declineRequest = async (friend: any) => {
+  if (busyId.value) return
+  if (!window.confirm(`Отклонить заявку от @${friend.username}?`)) return
+  busyId.value = friend.id
+  try {
+    await api.delete(`/profile/friends/${friend.id}`)
+    friends.value = friends.value.filter((f) => f.id !== friend.id)
+    toast.success('Заявка отклонена')
+  } catch (err) {
+    console.error('Failed to decline friend request', err)
+    toast.error(friendlyApiError(err, 'Не удалось отклонить заявку'))
+  } finally {
+    busyId.value = null
   }
 }
 
@@ -54,6 +93,15 @@ onMounted(fetchFriends)
 
       <div v-if="loading" class="loading-state">Загрузка списка...</div>
 
+      <div v-else-if="loadError" class="empty-state">
+        <div class="empty-icon">⚠️</div>
+        <h3>Не удалось загрузить друзей</h3>
+        <p>{{ loadError }}</p>
+        <div class="empty-actions">
+          <button type="button" class="btn-primary" @click="fetchFriends">Повторить</button>
+        </div>
+      </div>
+
       <div v-else-if="filteredFriends.length === 0" class="empty-state">
         <div class="empty-icon">🤝</div>
         <h3>{{ activeTab === 'requests' ? 'Входящих заявок нет' : 'Пока нет друзей' }}</h3>
@@ -71,15 +119,26 @@ onMounted(fetchFriends)
       <div v-else class="friends-list">
         <div v-for="friend in filteredFriends" :key="friend.id || friend.userId" class="friend-card">
           <router-link :to="`/profile/${friend.username}`" class="friend-info">
-            <img v-if="friend.avatarUrl" :src="friend.avatarUrl" class="avatar-mini" :alt="friend.username" />
-            <div v-else class="avatar-mini">{{ (friend.username || 'R').charAt(0).toUpperCase() }}</div>
+            <img v-if="friend.avatarUrl" :src="resolveMediaUrl(friend.avatarUrl)" class="avatar-mini" :alt="friend.username" @error="friend.avatarUrl = ''" />
+            <div v-else class="avatar-mini">{{ (friend.username || 'Р').charAt(0).toUpperCase() }}</div>
             <div class="friend-text">
               <span class="friend-name">{{ friend.name || friend.username }}</span>
               <span class="friend-username">@{{ friend.username }}</span>
             </div>
           </router-link>
-          <span class="status-badge" v-if="friend.status === 0">
-            {{ friend.isRequester ? 'Исходящая заявка' : 'Входящая заявка' }}
+          <div v-if="friend.status === 0 && !friend.isRequester" class="request-actions">
+            <button type="button" class="btn-accept" :disabled="busyId === friend.id" @click="acceptRequest(friend)">
+              {{ busyId === friend.id ? '…' : 'Принять' }}
+            </button>
+            <button type="button" class="btn-decline" :disabled="busyId === friend.id" @click="declineRequest(friend)">
+              Отклонить
+            </button>
+          </div>
+          <span class="status-badge" v-else-if="friend.status === 0">
+            Исходящая заявка
+          </span>
+          <span class="status-badge accepted" v-else>
+            ✓ В друзьях
           </span>
         </div>
       </div>
@@ -91,7 +150,7 @@ onMounted(fetchFriends)
 .friends-page {
   max-width: 820px;
   margin: 0 auto;
-  padding: 16px 12px 80px;
+  padding: 16px 12px 24px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -287,7 +346,48 @@ onMounted(fetchFriends)
     padding: 14px;
   }
   .friends-page {
-    padding: 10px 10px 84px;
+    padding: 10px 10px 20px;
   }
+  .tabs button,
+  .friends-map-btn,
+  .btn-primary,
+  .btn-secondary,
+  .btn-accept,
+  .btn-decline {
+    min-height: 44px;
+  }
+  .friend-card { flex-wrap: wrap; }
+  .request-actions { width: 100%; display: flex; gap: 8px; }
+  .request-actions button { flex: 1; }
 }
+
+.request-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.btn-accept, .btn-decline {
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.btn-accept {
+  background: #12b76a;
+  border: none;
+  color: #062115;
+}
+.btn-decline {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #fda29b;
+}
+.status-badge.accepted {
+  color: #6ce9a6;
+  border: 1px solid rgba(18, 183, 106, 0.35);
+  background: rgba(18, 183, 106, 0.1);
+}
+button:disabled { opacity: 0.55; cursor: wait; }
 </style>

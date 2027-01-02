@@ -56,6 +56,13 @@ const handleLogout = () => {
   router.push('/auth/login')
 }
 
+const handleGlobalKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape') {
+    showMobileMenu.value = false
+    showNotifications.value = false
+  }
+}
+
 const handleDonateClick = () => {
   showMobileMenu.value = false
   if (DONATE_URL) {
@@ -170,6 +177,7 @@ onMounted(async () => {
   syncOnlineState()
   window.addEventListener('online', handleWindowOnline)
   window.addEventListener('offline', handleWindowOffline)
+  window.addEventListener('keydown', handleGlobalKeydown)
   isNetworkOnline().then((online) => { isOffline.value = !online }).catch(() => {})
   removeNativeNetworkListener = await addNetworkStatusListener((connected) => {
     isOffline.value = !connected
@@ -197,6 +205,7 @@ onMounted(async () => {
 onUnmounted(() => {
   window.removeEventListener('online', handleWindowOnline)
   window.removeEventListener('offline', handleWindowOffline)
+  window.removeEventListener('keydown', handleGlobalKeydown)
   removeNativeNetworkListener?.()
   removeNativeNetworkListener = null
   signalRService.off('ReceiveNotification', handleReceiveNotification)
@@ -223,7 +232,8 @@ watch(() => authStore.token, (newToken) => {
       <div class="header-content">
         <div class="brand-group" @click="router.push('/')">
           <div class="logo">
-            <span class="prohvat">PROHVAT</span><span class="dot">.</span>APP
+            <img src="/favicon.svg" alt="" class="logo-mark" aria-hidden="true" />
+            <span><span class="prohvat">PROHVAT</span><span class="dot">.</span>APP</span>
           </div>
           <span class="season-pill">{{ seasonBadgeLabel }}</span>
           <span v-if="isTgApp" class="tg-pill">TG</span>
@@ -306,7 +316,7 @@ watch(() => authStore.token, (newToken) => {
       <!-- Left Sidebar (Desktop) -->
       <aside class="sidebar" v-if="authStore.isAuthenticated()">
         <nav class="sidebar-nav">
-          <router-link :to="`/profile/${authStore.user?.username}`" class="sidebar-link">
+          <router-link v-if="authStore.user?.username" :to="`/profile/${authStore.user.username}`" class="sidebar-link">
             <span class="icon">👤</span> Моя страница
           </router-link>
           <router-link to="/feed" class="sidebar-link">
@@ -323,9 +333,6 @@ watch(() => authStore.token, (newToken) => {
           </router-link>
           <router-link to="/garage" class="sidebar-link">
             <span class="icon">🏍️</span> Гараж
-          </router-link>
-          <router-link to="/videos" class="sidebar-link">
-            <span class="icon">🎥</span> Видео
           </router-link>
           <router-link to="/messages" class="sidebar-link">
             <span class="icon">💬</span> Сообщения
@@ -387,7 +394,7 @@ watch(() => authStore.token, (newToken) => {
           <span class="sheet-handle"></span>
         </div>
         <div class="mobile-menu-grid">
-          <router-link :to="`/profile/${authStore.user?.username}`" class="sheet-link" @click="showMobileMenu = false">
+          <router-link v-if="authStore.user?.username" :to="`/profile/${authStore.user.username}`" class="sheet-link" @click="showMobileMenu = false">
             👤 Моя страница
           </router-link>
           <router-link to="/friends" class="sheet-link" @click="showMobileMenu = false">
@@ -395,9 +402,6 @@ watch(() => authStore.token, (newToken) => {
           </router-link>
           <router-link to="/map/spots" class="sheet-link" @click="showMobileMenu = false">
             📍 Споты
-          </router-link>
-          <router-link to="/videos" class="sheet-link" @click="showMobileMenu = false">
-            🎥 Видео
           </router-link>
           <router-link to="/messages" class="sheet-link" @click="showMobileMenu = false">
             💬 Сообщения
@@ -470,10 +474,21 @@ watch(() => authStore.token, (newToken) => {
 }
 
 .logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-family: var(--font-heading);
   font-weight: 800;
   font-size: 1.45rem;
   letter-spacing: -0.04em;
+  white-space: nowrap;
+}
+
+.logo-mark {
+  width: 28px;
+  height: 28px;
+  display: block;
+  flex-shrink: 0;
 }
 
 .prohvat { color: var(--text-primary); }
@@ -876,6 +891,29 @@ watch(() => authStore.token, (newToken) => {
 
   .content {
     padding-bottom: calc(82px + env(safe-area-inset-bottom));
+  }
+
+  .content:has(.messages-container) {
+    padding-bottom: 0;
+  }
+
+  .icon-btn {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .login-header-btn,
+  .sheet-link {
+    min-height: 44px;
+  }
+
+  .notif-item {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
   }
 
   .mobile-bottom-nav {

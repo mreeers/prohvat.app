@@ -14,12 +14,19 @@ import {
 } from '../config/env'
 import { buildOfflineSosSms, getBestPosition } from '../services/native'
 import { isTelegramMiniApp, linkCurrentAccountToTelegram } from '../services/telegram'
+import { friendlyApiError } from '../utils/errors'
+import { useToast } from 'vue-toastification'
 
+const toast = useToast()
 const authStore = useAuthStore()
 const route = useRoute()
 const donateCard = ref<HTMLElement | null>(null)
 const isVisibleOnMap = ref(false)
 const visibilitySaved = ref(false)
+const visibilitySaving = ref(false)
+const companySaving = ref(false)
+const tgLinking = ref(false)
+const notificationsSaving = ref(false)
 const isLookingForCompany = ref(false)
 const companyNote = ref('')
 const companySaved = ref(false)
@@ -76,7 +83,8 @@ const changePassword = async () => {
     passwordMsg.value = 'Пароль обновлён'
     setTimeout(() => { passwordMsg.value = '' }, 3000)
   } catch (err: any) {
-    passwordError.value = err.response?.data?.detail || err.response?.data?.Detail || err.response?.data?.error || 'Не удалось сменить пароль'
+    console.error('Change password failed', err)
+    passwordError.value = friendlyApiError(err, 'Не удалось сменить пароль')
   } finally {
     passwordSaving.value = false
   }
@@ -178,7 +186,8 @@ const linkExternalProvider = async (id: string) => {
         authLinkMsg.value = `Telegram привязан${username ? ` (@${username})` : ''}`
         setTimeout(() => { authLinkMsg.value = '' }, 3000)
       } catch (err: any) {
-        authLinkError.value = err.response?.data?.Error || err.message || 'Ошибка привязки Telegram'
+        console.error('Telegram link failed', err)
+        authLinkError.value = friendlyApiError(err, 'Не удалось привязать Telegram')
       } finally {
         authLinkBusy.value = ''
       }
@@ -200,12 +209,8 @@ const linkExternalProvider = async (id: string) => {
     if (!authUrl) throw new Error('Провайдер не вернул ссылку авторизации')
     window.location.href = authUrl
   } catch (err: any) {
-    authLinkError.value =
-      err.response?.data?.Error ||
-      err.response?.data?.error ||
-      err.response?.data?.detail ||
-      err.message ||
-      'Не удалось начать привязку провайдера'
+    console.error('OAuth link failed', err)
+    authLinkError.value = friendlyApiError(err, 'Не удалось начать привязку сервиса')
   } finally {
     authLinkBusy.value = ''
   }
@@ -231,11 +236,8 @@ const unlinkLinkedProvider = async (id: string) => {
     }
     setTimeout(() => { authLinkMsg.value = '' }, 3000)
   } catch (err: any) {
-    authLinkError.value =
-      err.response?.data?.Error ||
-      err.response?.data?.error ||
-      err.response?.data?.detail ||
-      'Не удалось отвязать способ входа'
+    console.error('Unlink provider failed', err)
+    authLinkError.value = friendlyApiError(err, 'Не удалось отвязать способ входа')
   } finally {
     authLinkBusy.value = ''
   }
@@ -301,7 +303,8 @@ const savePrivacyZone = async () => {
     privacyMsg.value = radius > 0 ? 'Домашняя зона сохранена' : 'Домашняя зона отключена'
     setTimeout(() => { privacyMsg.value = '' }, 3000)
   } catch (err: any) {
-    privacyError.value = err.response?.data?.Error || err.response?.data?.error || 'Не удалось сохранить домашнюю зону'
+    console.error('Privacy zone save failed', err)
+    privacyError.value = friendlyApiError(err, 'Не удалось сохранить домашнюю зону')
   } finally {
     privacySaving.value = false
   }
@@ -309,6 +312,12 @@ const savePrivacyZone = async () => {
 
 const nativeMode = isNativeApp()
 const platform = getPlatformName()
+const platformLabel = computed(() => {
+  if (!nativeMode) return 'Веб-версия'
+  if (platform === 'android') return 'Мобильное приложение (Android)'
+  if (platform === 'ios') return 'Мобильное приложение (iOS)'
+  return 'Мобильное приложение'
+})
 
 const previewSms = () => {
   return buildOfflineSosSms(authStore.user?.userId || '11111111-1111-1111-1111-111111111111', 55.75580, 37.61730, 'STUCK')
@@ -360,45 +369,63 @@ onMounted(async () => {
 })
 
 const saveTelegramNotifications = async () => {
+  if (notificationsSaving.value) return
   tgStatusMsg.value = ''
   tgErrorMsg.value = ''
+  notificationsSaving.value = true
   try {
     await api.put('/telegram/notifications', { enabled: tgNotifications.value })
     tgStatusMsg.value = 'Настройки уведомлений сохранены'
     setTimeout(() => { tgStatusMsg.value = '' }, 2500)
-  } catch {
-    tgErrorMsg.value = 'Не удалось сохранить настройки Telegram'
+  } catch (err: any) {
+    console.error('Telegram notifications save failed', err)
+    tgNotifications.value = !tgNotifications.value
+    tgErrorMsg.value = friendlyApiError(err, 'Не удалось сохранить настройки Telegram')
+  } finally {
+    notificationsSaving.value = false
   }
 }
 
 const linkTelegram = async () => {
+  if (tgLinking.value) return
   tgStatusMsg.value = ''
   tgErrorMsg.value = ''
+  tgLinking.value = true
   try {
     const username = await linkCurrentAccountToTelegram()
     tgLinked.value = true
     tgUsername.value = username
     tgNotifications.value = true
-    tgStatusMsg.value = `Telegram привязан (@${username})`
+    tgStatusMsg.value = `Telegram привязан${username ? ` (@${username})` : ''}`
     await loadLinkedProviders()
   } catch (err: any) {
-    tgErrorMsg.value = err.response?.data?.Error || err.message || 'Ошибка привязки Telegram'
+    console.error('Telegram link failed', err)
+    tgErrorMsg.value = friendlyApiError(err, 'Не удалось привязать Telegram')
+  } finally {
+    tgLinking.value = false
   }
 }
 
 const toggleMapVisibility = async () => {
+  if (visibilitySaving.value) return
   visibilitySaved.value = false
+  visibilitySaving.value = true
   try {
     await api.put('/profile/visibility', { isVisible: isVisibleOnMap.value })
     visibilitySaved.value = true
     setTimeout(() => { visibilitySaved.value = false }, 2000)
-  } catch {
+  } catch (err) {
+    console.error('Visibility save failed', err)
     isVisibleOnMap.value = !isVisibleOnMap.value
+  } finally {
+    visibilitySaving.value = false
   }
 }
 
 const saveLookingForCompany = async () => {
+  if (companySaving.value) return
   companySaved.value = false
+  companySaving.value = true
   try {
     const res = await api.put('/profile/looking-for-company', {
       isLookingForCompany: isLookingForCompany.value,
@@ -408,8 +435,11 @@ const saveLookingForCompany = async () => {
     if (isLookingForCompany.value) isVisibleOnMap.value = true
     companySaved.value = true
     setTimeout(() => { companySaved.value = false }, 2500)
-  } catch {
-    // ignore
+  } catch (err) {
+    console.error('Looking-for-company save failed', err)
+    toast.error(friendlyApiError(err, 'Не удалось сохранить статус'))
+  } finally {
+    companySaving.value = false
   }
 }
 
@@ -425,15 +455,16 @@ const saveConnectionSettings = () => {
   <div class="settings-page">
     <div class="settings-card glass-panel">
       <h2>⚙️ Настройки</h2>
-      <p class="subtitle">Платформа: <strong>{{ nativeMode ? `Mobile (${platform})` : 'Web' }}</strong></p>
+      <p class="subtitle">Платформа: <strong>{{ platformLabel }}</strong></p>
     </div>
 
     <div class="settings-card glass-panel">
       <h3>📍 Приватность и геолокация</h3>
       <label class="toggle-row">
         <span>Показывать меня на карте райдеров</span>
-        <input type="checkbox" v-model="isVisibleOnMap" @change="toggleMapVisibility" />
+        <input type="checkbox" v-model="isVisibleOnMap" :disabled="visibilitySaving" @change="toggleMapVisibility" />
       </label>
+      <p v-if="visibilitySaving" class="hint">Сохранение...</p>
       <p v-if="visibilitySaved" class="ok-text">✓ Сохранено</p>
     </div>
 
@@ -451,7 +482,9 @@ const saveConnectionSettings = () => {
         placeholder="Короткая заметка: где катаешь и какой темп..."
       />
       <div class="actions">
-        <button class="btn-primary" @click="saveLookingForCompany">Обновить статус</button>
+        <button class="btn-primary" :disabled="companySaving" @click="saveLookingForCompany">
+          {{ companySaving ? 'Сохранение...' : 'Обновить статус' }}
+        </button>
         <span v-if="companySaved" class="ok-text">✓ Статус обновлён</span>
       </div>
     </div>
@@ -602,7 +635,7 @@ const saveConnectionSettings = () => {
       <h3>✈️ Telegram Mini App и уведомления бота</h3>
       <p class="hint">
         Статус бота:
-        <strong>{{ tgEnabled ? (tgBotUsername ? `@${tgBotUsername}` : 'Подключён') : 'Ожидает токен @BotFather' }}</strong>
+        <strong>{{ tgEnabled ? (tgBotUsername ? `@${tgBotUsername}` : 'Подключён') : 'Бот пока не подключён' }}</strong>
       </p>
       <p class="hint">
         Привязка профиля:
@@ -610,11 +643,11 @@ const saveConnectionSettings = () => {
       </p>
       <label v-if="tgLinked" class="toggle-row" style="margin-top: 10px;">
         <span>Уведомления в Telegram (Ищу компанию, SOS, рейды)</span>
-        <input type="checkbox" v-model="tgNotifications" @change="saveTelegramNotifications" />
+        <input type="checkbox" v-model="tgNotifications" :disabled="notificationsSaving" @change="saveTelegramNotifications" />
       </label>
       <div class="actions">
-        <button v-if="inTelegram && !tgLinked" class="btn-primary" @click="linkTelegram">
-          Привязать Telegram
+        <button v-if="inTelegram && !tgLinked" class="btn-primary" :disabled="tgLinking" @click="linkTelegram">
+          {{ tgLinking ? 'Привязка...' : 'Привязать Telegram' }}
         </button>
         <a
           v-if="tgBotUsername"
@@ -714,12 +747,15 @@ const saveConnectionSettings = () => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-height: 44px;
+  padding: 4px 0;
   cursor: pointer;
 }
 
 .toggle-row input[type="checkbox"] {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
   accent-color: var(--accent-primary);
 }
 
@@ -838,6 +874,7 @@ const saveConnectionSettings = () => {
 .btn-provider-link,
 .btn-provider-unlink {
   padding: 7px 12px;
+  min-height: 40px;
   border-radius: 8px;
   font-size: 0.82rem;
   font-weight: 700;
@@ -930,6 +967,19 @@ const saveConnectionSettings = () => {
   .donate-btn {
     width: 100%;
     justify-content: center;
+    min-height: 44px;
+  }
+
+  .input-glass,
+  .btn-link,
+  .doc-link,
+  .btn-provider-link,
+  .btn-provider-unlink {
+    min-height: 44px;
+  }
+
+  .input-glass {
+    box-sizing: border-box;
   }
 
   .actions {

@@ -71,7 +71,7 @@ const router = useRouter()
 .legal-page {
   max-width: 820px;
   margin: 0 auto;
-  padding: 92px 16px 48px;
+  padding: 16px 16px 32px;
   color: #fff;
   box-sizing: border-box;
 }
@@ -83,6 +83,7 @@ const router = useRouter()
 .back-btn {
   display: inline-flex;
   align-items: center;
+  min-height: 44px;
   padding: 8px 12px;
   margin-bottom: 14px;
   border-radius: 9px;
@@ -162,7 +163,7 @@ const router = useRouter()
 
 @media (max-width: 768px) {
   .legal-page {
-    padding: 84px 12px 32px;
+    padding: 12px 12px 20px;
     overflow-x: hidden;
   }
 

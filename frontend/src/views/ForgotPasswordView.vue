@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import api from '../services/api'
+import { friendlyApiError } from '../utils/errors'
 
 const email = ref('')
 const loading = ref(false)
@@ -8,14 +9,15 @@ const sent = ref(false)
 const errorMsg = ref('')
 
 const submit = async () => {
-  if (!email.value.trim()) return
+  if (!email.value.trim() || loading.value) return
   loading.value = true
   errorMsg.value = ''
   try {
     await api.post('/auth/forgot-password', { email: email.value.trim() })
     sent.value = true
-  } catch {
-    errorMsg.value = 'Не удалось отправить запрос. Попробуйте ещё раз чуть позже.'
+  } catch (err) {
+    console.error('Failed to request password reset', err)
+    errorMsg.value = friendlyApiError(err, 'Не удалось отправить запрос. Попробуйте ещё раз чуть позже.')
   } finally {
     loading.value = false
   }

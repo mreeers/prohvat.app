@@ -131,4 +131,38 @@ h1, h2, h3, h4, h5, h6 {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
+
+  /* Комфортные тап-зоны на телефоне: минимум 40–44px */
+  button,
+  .btn-primary,
+  .btn-secondary,
+  .btn-danger {
+    min-height: 40px;
+  }
+
+  .input-glass,
+  select,
+  textarea,
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="number"],
+  input[type="datetime-local"],
+  input[type="url"],
+  input[type="tel"] {
+    min-height: 44px;
+  }
+
+  .auth-card .full-width {
+    min-height: 44px;
+  }
+
+  .auth-card a,
+  .switch-mode a,
+  .forgot-row a,
+  .legal-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
 }

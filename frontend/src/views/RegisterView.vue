@@ -5,6 +5,7 @@ import { useAuthStore } from '../stores/auth'
 import api from '../services/api'
 import TelegramLoginButton from '../components/TelegramLoginButton.vue'
 import OAuthButtons from '../components/OAuthButtons.vue'
+import { friendlyApiError } from '../utils/errors'
 
 const name = ref('')
 const email = ref('')
@@ -16,6 +17,7 @@ const route = useRoute()
 const authStore = useAuthStore()
 
 const register = async () => {
+  if (loading.value) return
   errorMsg.value = ''
   if (password.value.length < 4) {
     errorMsg.value = 'Пароль должен содержать минимум 4 символа.'
@@ -32,8 +34,8 @@ const register = async () => {
     const redirectTo = (route.query.redirect as string) || '/'
     router.push(redirectTo)
   } catch (err: any) {
-    const detail = err?.response?.data?.error || err?.response?.data?.Error || err?.response?.data?.detail
-    errorMsg.value = detail || 'Не удалось зарегистрироваться. Возможно, такой email уже используется.'
+    console.error('Registration failed', err)
+    errorMsg.value = friendlyApiError(err, 'Не удалось зарегистрироваться. Возможно, такой email уже используется.')
   } finally {
     loading.value = false
   }

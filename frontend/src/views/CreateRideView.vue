@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import api from '../services/api'
 import { useToast } from 'vue-toastification'
+import { friendlyApiError } from '../utils/errors'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -16,6 +17,8 @@ let startPlacemark: any = null
 
 const categories = ref<any[]>([])
 const cities = ref<any[]>([])
+const metadataLoading = ref(true)
+const metadataError = ref('')
 
 const title = ref('')
 const description = ref('')
@@ -52,6 +55,8 @@ const normalizeMetadataList = (data: any) => {
 }
 
 const fetchMetadata = async () => {
+  metadataLoading.value = true
+  metadataError.value = ''
   try {
     const [catRes, cityRes] = await Promise.all([
       api.get('/vehicles/categories'),
@@ -60,7 +65,11 @@ const fetchMetadata = async () => {
     categories.value = normalizeMetadataList(catRes.data)
     cities.value = normalizeMetadataList(cityRes.data)
   } catch (e) {
-    toast.error('Ошибка загрузки метаданных')
+    console.error('Failed to load ride metadata', e)
+    metadataError.value = friendlyApiError(e, 'Не удалось загрузить города и типы техники')
+    toast.error(metadataError.value)
+  } finally {
+    metadataLoading.value = false
   }
 }
 
@@ -212,8 +221,18 @@ onUnmounted(() => {
 })
 
 const submitRide = async () => {
-  if (!title.value || !targetCategoryId.value || !latitude.value || !longitude.value || !cityId.value) {
+  if (isCreating.value) return
+  if (!title.value.trim() || !targetCategoryId.value || latitude.value === null || longitude.value === null || !cityId.value) {
     toast.error("Заполните все обязательные поля и укажите точку на карте!")
+    return
+  }
+  if (!eventDate.value) {
+    toast.error("Укажите дату и время сбора")
+    return
+  }
+  const parsedDate = new Date(eventDate.value)
+  if (Number.isNaN(parsedDate.getTime())) {
+    toast.error("Укажите корректную дату и время сбора")
     return
   }
 
@@ -223,7 +242,7 @@ const submitRide = async () => {
       title: title.value,
       description: description.value,
       targetCategoryId: targetCategoryId.value,
-      eventDate: new Date(eventDate.value).toISOString(),
+      eventDate: parsedDate.toISOString(),
       complexity: complexity.value,
       season: season.value,
       latitude: latitude.value,
@@ -253,7 +272,8 @@ const submitRide = async () => {
     toast.success("Покатушка успешно создана!")
     router.push('/')
   } catch (err: any) {
-    toast.error(err.response?.data?.Error || "Ошибка создания покатушки")
+    console.error('Failed to create ride', err)
+    toast.error(friendlyApiError(err, "Не удалось создать покатушку"))
   } finally {
     isCreating.value = false
   }
@@ -276,18 +296,20 @@ const submitRide = async () => {
           <textarea v-model="description" class="input-field" placeholder="Грязь, бревна, берем чай в термосах..."></textarea>
         </div>
 
+        <div v-if="metadataError" class="form-error">⚠️ {{ metadataError }}</div>
+
         <div class="form-row">
           <div class="form-group">
             <label>Город <span class="required">*</span></label>
-            <select v-model="cityId" class="input-field">
-              <option disabled value="">Выберите город</option>
+            <select v-model="cityId" class="input-field" :disabled="metadataLoading">
+              <option disabled value="">{{ metadataLoading ? 'Загрузка городов...' : 'Выберите город' }}</option>
               <option v-for="c in cities" :key="c.id" :value="c.id">{{ c.name }}, {{ c.regionName }}</option>
             </select>
           </div>
           <div class="form-group">
             <label>Тип техники <span class="required">*</span></label>
-            <select v-model="targetCategoryId" class="input-field">
-              <option disabled value="">Выберите тип</option>
+            <select v-model="targetCategoryId" class="input-field" :disabled="metadataLoading">
+              <option disabled value="">{{ metadataLoading ? 'Загрузка типов...' : 'Выберите тип' }}</option>
               <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
             </select>
           </div>
@@ -301,8 +323,8 @@ const submitRide = async () => {
           <div class="form-group">
             <label>Сезонность</label>
             <select v-model="season" class="input-field">
-              <option :value="1">Лето (Enduro/Питбайк)</option>
-              <option :value="2">Зима (Снегоход/Сноубайк)</option>
+              <option :value="1">Лето (Эндуро / Питбайк)</option>
+              <option :value="2">Зима (Снегоход / Сноубайк)</option>
               <option :value="3">Всесезонно</option>
             </select>
           </div>
@@ -310,8 +332,14 @@ const submitRide = async () => {
 
         <div class="form-row">
           <div class="form-group">
-            <label>Сложность (1-5)</label>
-            <input type="number" v-model="complexity" min="1" max="5" class="input-field" />
+            <label>Сложность</label>
+            <select v-model.number="complexity" class="input-field">
+              <option :value="1">Лёгкая</option>
+              <option :value="2">Средняя</option>
+              <option :value="3">Сложная</option>
+              <option :value="4">Очень сложная</option>
+              <option :value="5">Экстремальная</option>
+            </select>
           </div>
           <div class="form-group">
             <label>Макс. участников</label>
@@ -344,6 +372,7 @@ const submitRide = async () => {
               type="button"
               class="btn-remove-gpx"
               title="Удалить трек"
+              aria-label="Удалить GPX-трек"
               @click="clearGpx"
             >
               ✕
@@ -352,17 +381,17 @@ const submitRide = async () => {
           <small class="gpx-hint">При загрузке трека точка сбора и маршрут установятся автоматически на карте.</small>
         </div>
 
-        <button @click="submitRide" :disabled="isCreating" class="btn-primary mt-4 w-full text-lg py-3">
-          {{ isCreating ? 'Создание...' : '🚀 Опубликовать' }}
+        <button @click="submitRide" :disabled="isCreating || metadataLoading" class="btn-primary submit-btn">
+          {{ isCreating ? 'Публикация...' : '🚀 Опубликовать покатушку' }}
         </button>
       </div>
 
       <div class="map-section">
         <h3>Точка сбора <span class="required">*</span></h3>
-        <p class="text-gray-400 text-sm mb-2">Кликните на карту, чтобы установить маркер.</p>
+        <p class="map-hint">Кликните на карту, чтобы установить маркер.</p>
         <div ref="mapContainer" class="mini-map"></div>
-        <div v-if="latitude" class="coords text-sm text-green-400 mt-2">
-          Координаты: {{ latitude.toFixed(4) }}, {{ longitude?.toFixed(4) }}
+        <div v-if="latitude !== null && longitude !== null" class="coords">
+          📍 Координаты: {{ latitude.toFixed(4) }}, {{ longitude.toFixed(4) }}
         </div>
       </div>
     </div>
@@ -371,10 +400,9 @@ const submitRide = async () => {
 
 <style scoped>
 .create-ride-container {
-  padding: 100px 20px 20px;
+  padding: 16px 20px 24px;
   max-width: 1000px;
   margin: 0 auto;
-  min-height: 100vh;
 }
 .form-layout {
   display: flex;
@@ -468,10 +496,36 @@ h3 {
   border: none;
   color: #aaa;
   border-radius: 50%;
-  width: 26px;
-  height: 26px;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
   cursor: pointer;
 }
+
+.submit-btn {
+  width: 100%;
+  padding: 14px 18px;
+  font-size: 1rem;
+  font-weight: 800;
+  border: none;
+  border-radius: 10px;
+  background: var(--accent-primary);
+  color: #fff;
+  cursor: pointer;
+  margin-top: 6px;
+}
+.submit-btn:disabled { opacity: 0.55; cursor: wait; }
+.map-hint { color: var(--text-muted); font-size: 0.85rem; margin: 0 0 8px; }
+.coords { color: #69f0ae; font-size: 0.85rem; margin-top: 8px; }
+.form-error {
+  color: #fda29b;
+  background: rgba(217, 45, 32, 0.15);
+  border: 1px solid rgba(240, 68, 56, 0.35);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.85rem;
+}
+.input-field:disabled { opacity: 0.6; }
 .btn-remove-gpx:hover {
   background: rgba(239, 68, 68, 0.3);
   color: #ef4444;
@@ -507,8 +561,10 @@ h3 {
     width: 100%;
     max-width: 100%;
     min-width: 0;
+    min-height: 44px;
     box-sizing: border-box;
   }
+  .gpx-label { min-height: 44px; }
   .mini-map {
     min-height: 300px;
   }

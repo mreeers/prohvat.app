@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../services/api'
 import { useAuthStore } from '../stores/auth'
 import { useToast } from "vue-toastification"
 import { compressImageFile } from '../utils/image'
+import { resolveMediaUrl } from '../config/env'
+import { friendlyApiError } from '../utils/errors'
+import { complexityLabel, complexityColor, formatDateTimeRu } from '../utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -23,6 +26,7 @@ const editIsVisibleOnMap = ref(false)
 const selectedAvatarFile = ref<File | null>(null)
 const saveError = ref('')
 const saveSuccess = ref(false)
+const savingProfile = ref(false)
 const showReportModal = ref(false)
 const reportReason = ref('Спам')
 const reportDetails = ref('')
@@ -51,7 +55,8 @@ const submitReport = async () => {
     showReportModal.value = false
     toast.success('Жалоба отправлена модераторам')
   } catch (err: any) {
-    reportError.value = err.response?.data?.Error || err.response?.data?.error || 'Не удалось отправить жалобу'
+    console.error('Failed to submit report', err)
+    reportError.value = friendlyApiError(err, 'Не удалось отправить жалобу')
   } finally {
     reportSubmitting.value = false
   }
@@ -67,9 +72,6 @@ const friends = ref<any[]>([])
 const achievements = ref<any[]>([])
 const earnedAchievementsCount = computed(() => achievements.value.filter(a => a.isEarned).length)
 const totalPoints = computed(() => achievements.value.filter(a => a.isEarned).reduce((sum, a) => sum + (a.points || 0), 0))
-
-const complexityLabels: Record<number, string> = { 1: 'Лёгкая', 2: 'Средняя', 3: 'Жёсткая', 4: 'Экстрим', 5: 'Дикий Запад' }
-const complexityColors: Record<number, string> = { 1: '#4caf50', 2: '#8bc34a', 3: '#ff9800', 4: '#ff5722', 5: '#f44336' }
 
 const searchCities = () => {
   clearTimeout(citySearchTimeout.value)
@@ -136,7 +138,9 @@ const fetchProfile = async () => {
 }
 
 const saveProfile = async () => {
+  if (savingProfile.value) return
   saveError.value = ''
+  savingProfile.value = true
   try {
     const formData = new FormData()
     formData.append('username', editUsername.value)
@@ -170,7 +174,10 @@ const saveProfile = async () => {
       fetchProfile()
     }
   } catch (e: any) {
-    saveError.value = e.response?.data?.Error || 'Не удалось сохранить профиль'
+    console.error('Failed to save profile', e)
+    saveError.value = friendlyApiError(e, 'Не удалось сохранить профиль')
+  } finally {
+    savingProfile.value = false
   }
 }
 
@@ -181,9 +188,7 @@ const handleAvatarChange = async (e: Event) => {
   }
 }
 
-const formatDate = (dateStr: string) => {
-  return new Date(dateStr).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-}
+const formatDate = (dateStr: string) => formatDateTimeRu(dateStr)
 
 const startDirectMessage = async () => {
   if (!profile.value) return;
@@ -196,50 +201,63 @@ const startDirectMessage = async () => {
 
 const showInviteModal = ref(false);
 const myRides = ref<any[]>([]);
+const myRidesLoading = ref(false);
+const myRidesError = ref('');
+const sendingInviteId = ref<string | null>(null);
+const inviteLoading = ref(false);
+const addingFriend = ref(false);
+const removingFriend = ref(false);
+const blockingUser = ref(false);
 
 const inviteToRide = async () => {
-  if (!profile.value) return;
+  if (!profile.value || inviteLoading.value) return;
+  inviteLoading.value = true;
+  showInviteModal.value = true;
+  myRidesLoading.value = true;
+  myRidesError.value = '';
   try {
-    const res = await api.get('/rides/my', {
-      headers: { 'Authorization': `Bearer ${authStore.token}` }
-    });
-    myRides.value = res.data;
-    showInviteModal.value = true;
+    const res = await api.get('/rides/my');
+    myRides.value = Array.isArray(res.data) ? res.data : [];
   } catch (e) {
-    console.error(e);
+    console.error('Failed to load my rides for invite', e);
+    myRidesError.value = friendlyApiError(e, 'Не удалось загрузить ваши покатушки');
+  } finally {
+    myRidesLoading.value = false;
+    inviteLoading.value = false;
   }
 }
 
 const sendInvite = async (rideId: string) => {
+  if (sendingInviteId.value) return;
+  sendingInviteId.value = rideId;
   try {
     await api.post('/rideinvites', {
       rideId,
       inviteeId: profile.value.id
-    }, {
-      headers: { 'Authorization': `Bearer ${authStore.token}` }
     });
     toast.success('Приглашение отправлено!');
     showInviteModal.value = false;
   } catch (e) {
-    console.error(e);
-    toast.error('Ошибка при отправке приглашения');
+    console.error('Failed to send invite', e);
+    toast.error(friendlyApiError(e, 'Не удалось отправить приглашение'));
+  } finally {
+    sendingInviteId.value = null;
   }
 }
 
 const blockUser = async () => {
-  if (!profile.value) return;
+  if (!profile.value || blockingUser.value) return;
   if (!confirm('Вы уверены, что хотите заблокировать этого пользователя? Он больше не сможет писать вам.')) return;
 
+  blockingUser.value = true;
   try {
-    const res = await fetch(`/api/profile/${profile.value.id}/block`, {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${authStore.token}` }
-    });
-    if (res.ok) {
-      toast.success('Пользователь заблокирован.');
-    }
+    await api.post(`/profile/${profile.value.id}/block`);
+    toast.success('Пользователь заблокирован.');
   } catch (e) {
-    console.error(e);
+    console.error('Failed to block user', e);
+    toast.error(friendlyApiError(e, 'Не удалось заблокировать пользователя'));
+  } finally {
+    blockingUser.value = false;
   }
 }
 
@@ -248,36 +266,55 @@ const isPendingFriend = ref(false)
 
 const addFriend = async () => {
   if (!authStore.isAuthenticated()) {
-    toast.warning("Войдите чтобы добавлять друзей.")
+    toast.warning("Войдите, чтобы добавлять друзей.")
     return
   }
+  if (addingFriend.value) return
+  addingFriend.value = true
   try {
-    await api.post(`/profile/friends/${profile.value.id}`, {}, {
-      headers: { 'Authorization': `Bearer ${authStore.token}` }
-    })
+    await api.post(`/profile/friends/${profile.value.id}`, {})
     toast.success("Заявка в друзья отправлена!")
     isPendingFriend.value = true
   } catch (err: any) {
-    toast.error(err.response?.data?.Error || "Ошибка при добавлении в друзья.")
+    console.error('Failed to add friend', err)
+    toast.error(friendlyApiError(err, "Не удалось отправить заявку в друзья"))
+  } finally {
+    addingFriend.value = false
   }
 }
 
 const removeFriend = async () => {
-  if (!confirm('Отменить заявку / удалить из друзей?')) return;
+  if (removingFriend.value || !confirm('Отменить заявку / удалить из друзей?')) return;
+  removingFriend.value = true
   try {
-    await api.delete(`/profile/friends/${profile.value.id}`, {
-      headers: { 'Authorization': `Bearer ${authStore.token}` }
-    })
+    await api.delete(`/profile/friends/${profile.value.id}`)
     toast.success("Удалено из друзей.")
     isFriend.value = false;
     isPendingFriend.value = false;
   } catch (err: any) {
-    toast.error("Ошибка при удалении.")
+    console.error('Failed to remove friend', err)
+    toast.error(friendlyApiError(err, "Не удалось удалить из друзей"))
+  } finally {
+    removingFriend.value = false
   }
 }
 
+const handleProfileKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape') {
+    showInviteModal.value = false
+    showReportModal.value = false
+  }
+}
+
+const resolveAvatar = (url?: string | null) => resolveMediaUrl(url)
+
 onMounted(() => {
   fetchProfile()
+  window.addEventListener('keydown', handleProfileKeydown)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleProfileKeydown)
 })
 </script>
 
@@ -293,7 +330,7 @@ onMounted(() => {
     <div class="glass-panel profile-header">
       <div class="avatar-section">
         <div class="avatar-wrapper">
-          <img v-if="profile.avatarUrl" :src="profile.avatarUrl.startsWith('http') ? profile.avatarUrl : '/s3' + profile.avatarUrl" alt="Avatar" class="avatar" />
+          <img v-if="profile.avatarUrl" :src="resolveAvatar(profile.avatarUrl)" alt="Аватар" class="avatar" @error="profile.avatarUrl = ''" />
           <div v-else class="avatar-placeholder">{{ profile.name?.charAt(0) || '?' }}</div>
           <label v-if="isEditing" class="avatar-edit-btn" title="Изменить фото">
             📷
@@ -328,13 +365,30 @@ onMounted(() => {
             <button v-if="isOwner" @click="isEditing = true" class="btn-edit">✏️ Редактировать профиль</button>
             <template v-else-if="authStore.isAuthenticated()">
               <button @click="startDirectMessage" class="btn-primary">💬 Написать</button>
-              <button v-if="!isFriend && !isPendingFriend" @click="addFriend" class="btn-secondary">➕ В друзья</button>
-              <button v-else-if="isPendingFriend" @click="removeFriend" class="btn-secondary" style="color: #ff9800; border-color: #ff9800;">⏳ Заявка отправлена</button>
-              <button v-else @click="removeFriend" class="btn-secondary" style="color: #f44336; border-color: #f44336;">❌ Удалить из друзей</button>
-              <button @click="inviteToRide" class="btn-secondary">📅 Пригласить</button>
+              <button v-if="!isFriend && !isPendingFriend" @click="addFriend" class="btn-secondary" :disabled="addingFriend || removingFriend">
+                {{ addingFriend ? 'Отправка...' : '➕ В друзья' }}
+              </button>
+              <button v-else-if="isPendingFriend" @click="removeFriend" class="btn-secondary" :disabled="removingFriend" style="color: #ff9800; border-color: #ff9800;">
+                {{ removingFriend ? 'Отмена...' : '⏳ Заявка отправлена' }}
+              </button>
+              <button v-else @click="removeFriend" class="btn-secondary" :disabled="removingFriend" style="color: #f44336; border-color: #f44336;">
+                {{ removingFriend ? 'Удаление...' : '❌ Удалить из друзей' }}
+              </button>
+              <button @click="inviteToRide" class="btn-secondary" :disabled="inviteLoading">
+                {{ inviteLoading ? 'Загрузка...' : '📅 Пригласить' }}
+              </button>
               <button @click="openReportModal" class="btn-secondary report-btn">🚩 Пожаловаться</button>
-              <button @click="blockUser" class="btn-danger-outline" style="margin-left:auto" title="Заблокировать">🚫</button>
+              <button @click="blockUser" class="btn-danger block-user-btn" :disabled="blockingUser" title="Заблокировать пользователя" aria-label="Заблокировать пользователя">
+                {{ blockingUser ? 'Блокировка...' : '🚫 Заблокировать' }}
+              </button>
             </template>
+            <router-link
+              v-else
+              :to="{ path: '/auth/login', query: { redirect: route.fullPath } }"
+              class="btn-primary guest-login-btn"
+            >
+              Войти, чтобы написать райдеру
+            </router-link>
           </div>
         </template>
 
@@ -342,10 +396,10 @@ onMounted(() => {
           <!-- Edit Form -->
           <div class="edit-form">
             <div class="form-group">
-              <label class="field-label">Username</label>
+              <label class="field-label">Имя пользователя (ник)</label>
               <div class="username-input-wrapper">
                 <span class="username-prefix">@</span>
-                <input v-model="editUsername" placeholder="username" class="input-field" />
+                <input v-model="editUsername" placeholder="например, rider" class="input-field" />
               </div>
             </div>
             
@@ -386,8 +440,10 @@ onMounted(() => {
             <div v-if="saveError" class="form-error">⚠️ {{ saveError }}</div>
 
             <div class="edit-actions">
-              <button @click="isEditing = false" class="btn-secondary">Отмена</button>
-              <button @click="saveProfile" class="btn-primary">💾 Сохранить</button>
+              <button @click="isEditing = false" class="btn-secondary" :disabled="savingProfile">Отмена</button>
+              <button @click="saveProfile" class="btn-primary" :disabled="savingProfile">
+                {{ savingProfile ? 'Сохранение...' : '💾 Сохранить' }}
+              </button>
             </div>
           </div>
         </template>
@@ -402,13 +458,25 @@ onMounted(() => {
           <button class="close-btn" @click="showInviteModal = false">✕</button>
         </div>
         <div class="modal-body">
-          <div v-if="myRides.length === 0" class="empty-state">
+          <div v-if="myRidesLoading" class="empty-state modal-state">
+            <span class="small-spinner"></span> Загрузка ваших покатушек...
+          </div>
+          <div v-else-if="myRidesError" class="empty-state modal-state error-text">
+            {{ myRidesError }}
+          </div>
+          <div v-else-if="myRides.length === 0" class="empty-state modal-state">
             У вас нет активных покатушек, куда можно пригласить.
           </div>
           <div v-else class="rides-list">
             <div v-for="ride in myRides" :key="ride.id" class="ride-select-item">
               <span class="ride-title-small">{{ ride.title }}</span>
-              <button @click="sendInvite(ride.id)" class="btn-sm btn-primary">Пригласить</button>
+              <button
+                @click="sendInvite(ride.id)"
+                class="btn-sm btn-primary"
+                :disabled="!!sendingInviteId"
+              >
+                {{ sendingInviteId === ride.id ? 'Отправка...' : 'Пригласить' }}
+              </button>
             </div>
           </div>
         </div>
@@ -472,8 +540,8 @@ onMounted(() => {
         <div v-for="ride in profile.organizedRides" :key="ride.id" class="glass-panel ride-card">
           <div class="ride-card-header">
             <h4 class="ride-title">{{ ride.title }}</h4>
-            <span class="complexity-badge" :style="{ background: complexityColors[ride.complexity] + '33', color: complexityColors[ride.complexity], borderColor: complexityColors[ride.complexity] }">
-              {{ complexityLabels[ride.complexity] || ride.complexity }}
+            <span class="complexity-badge" :style="{ background: complexityColor(ride.complexity) + '33', color: complexityColor(ride.complexity), borderColor: complexityColor(ride.complexity) }">
+              {{ complexityLabel(ride.complexity) }}
             </span>
           </div>
           <p class="ride-description">{{ ride.description || 'Без описания' }}</p>
@@ -588,7 +656,8 @@ onMounted(() => {
 <style scoped>
 .loading-screen {
   display: flex; align-items: center; justify-content: center;
-  min-height: 100vh;
+  min-height: 50vh;
+  padding: 24px 0;
 }
 .spinner {
   width: 48px; height: 48px; border-radius: 50%;
@@ -599,7 +668,7 @@ onMounted(() => {
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .profile-container {
-  padding: 100px 32px 60px;
+  padding: 16px 32px 32px;
   max-width: 900px;
   margin: 0 auto;
   color: white;
@@ -642,7 +711,7 @@ onMounted(() => {
 .avatar-edit-btn {
   position: absolute; bottom: 0; right: 0;
   background: rgba(0,0,0,0.7); border-radius: 50%;
-  width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;
   cursor: pointer; font-size: 1rem; transition: background 0.2s;
   border: 2px solid rgba(255,255,255,0.2);
 }
@@ -677,8 +746,8 @@ onMounted(() => {
   width: 100%;
   padding: 12px;
   background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--border-color);
-  color: var(--text-light);
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.2));
+  color: var(--text-primary, #fff);
   border-radius: 8px;
   cursor: pointer;
   font-weight: 600;
@@ -701,13 +770,32 @@ onMounted(() => {
 .profile-actions .btn-primary,
 .profile-actions .btn-secondary,
 .profile-actions .btn-danger,
-.profile-actions .btn-edit {
+.profile-actions .btn-edit,
+.profile-actions .guest-login-btn {
   width: 100%;
   text-align: center;
 }
 
+.profile-actions button {
+  min-height: 44px;
+}
+
+.profile-actions button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.guest-login-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+
 .btn-danger {
   padding: 12px 24px;
+  min-height: 44px;
   background: rgba(244, 67, 54, 0.1);
   color: #f44336;
   border: 1px solid rgba(244, 67, 54, 0.3);
@@ -835,7 +923,7 @@ onMounted(() => {
   border-radius: 20px; font-size: 0.75rem; font-weight: 600;
 }
 
-.not-found { padding-top: 160px; }
+.not-found { padding: 24px 0; }
 
 .report-btn {
   border-color: rgba(247, 144, 9, 0.45);
@@ -854,7 +942,7 @@ onMounted(() => {
 
 @media (max-width: 768px) {
   .profile-container {
-    padding: 92px 12px 32px;
+    padding: 12px 12px 24px;
     overflow-x: hidden;
   }
 
@@ -917,6 +1005,7 @@ onMounted(() => {
   .tab {
     flex: 0 0 auto;
     white-space: nowrap;
+    min-height: 44px;
     padding: 9px 12px;
     font-size: 0.8rem;
   }
@@ -971,22 +1060,45 @@ onMounted(() => {
 /* Modal */
 .modal-overlay {
   position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-  background: rgba(0,0,0,0.7); backdrop-filter: blur(5px);
+  background: rgba(0,0,0,0.72); backdrop-filter: blur(5px);
   display: flex; justify-content: center; align-items: center;
-  z-index: 1000;
+  padding: 16px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  z-index: 1700;
 }
 .modal-content {
-  width: 90%; max-width: 400px;
+  width: 100%; max-width: 440px;
+  max-height: 85vh;
+  overflow-y: auto;
   padding: 20px; border-radius: 16px;
+  box-sizing: border-box;
 }
 .modal-header {
   display: flex; justify-content: space-between; align-items: center;
   margin-bottom: 20px;
+  gap: 10px;
 }
 .close-btn {
   background: transparent; border: none; color: white;
   font-size: 1.5rem; cursor: pointer;
+  min-width: 44px; min-height: 44px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 8px;
 }
+.close-btn:hover { background: rgba(255, 255, 255, 0.08); }
+.modal-state { padding: 26px 8px; }
+.small-spinner {
+  display: inline-block;
+  width: 18px; height: 18px;
+  margin-right: 6px;
+  vertical-align: middle;
+  border: 2px solid rgba(255, 255, 255, 0.15);
+  border-top-color: var(--accent-primary);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+.error-text { color: #fda29b !important; }
 .rides-list {
   display: flex; flex-direction: column; gap: 10px;
 }
@@ -999,7 +1111,11 @@ onMounted(() => {
 }
 .btn-sm {
   padding: 6px 12px; font-size: 0.8rem; border-radius: 6px;
+  min-height: 40px;
 }
+.btn-sm:disabled, .btn-primary:disabled, .btn-secondary:disabled { opacity: 0.55; cursor: not-allowed; }
+.ride-select-item { gap: 10px; }
+.ride-title-small { min-width: 0; overflow-wrap: anywhere; }
 .friends-list {
   display: flex; flex-direction: column; gap: 10px;
 }

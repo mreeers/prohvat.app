@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onUnmounted } from 'vue'
 import api from '../services/api'
+import { friendlyApiError } from '../utils/errors'
 import { useAuthStore } from '../stores/auth'
 import { useLiveRideStore } from '../stores/liveRide'
 import { getSosSmsPhone, setSosSmsPhone } from '../config/env'
@@ -87,6 +88,12 @@ const syncSosConfig = async () => {
   }
 }
 
+const handleKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape' && props.modelValue) {
+    close()
+  }
+}
+
 watch(
   () => props.modelValue,
   (isOpen) => {
@@ -95,11 +102,21 @@ watch(
       showOfflineHighlight.value = false
       copied.value = false
       systemPhone.value = getSosSmsPhone()
+      document.body.style.overflow = 'hidden'
       refreshGps()
       syncSosConfig()
+    } else {
+      document.body.style.overflow = ''
     }
   }
 )
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeydown)
+  if (props.modelValue) document.body.style.overflow = ''
+})
+
+window.addEventListener('keydown', handleKeydown)
 
 const close = () => {
   emit('update:modelValue', false)
@@ -141,7 +158,8 @@ const sendOnlineSos = async () => {
     emit('sosCreated', res.data)
     details.value = ''
   } catch (err: any) {
-    sendError.value = err.response?.data?.Error || 'Ошибка отправки через интернет. Используйте офлайн-SMS.'
+    console.error('Failed to send SOS', err)
+    sendError.value = friendlyApiError(err, 'Не удалось отправить сигнал через интернет. Используйте офлайн-SMS ниже.')
     showOfflineHighlight.value = true
   } finally {
     sending.value = false
@@ -337,11 +355,15 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
   background: rgba(255, 255, 255, 0.08);
   border: none;
   color: #fff;
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   cursor: pointer;
   font-size: 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .live-ride-alert-tag {
@@ -382,6 +404,7 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
   border: 1px solid rgba(255, 255, 255, 0.15);
   color: #fff;
   padding: 6px 10px;
+  min-height: 44px;
   border-radius: 8px;
   cursor: pointer;
   font-size: 0.8rem;
@@ -516,6 +539,7 @@ const formatCoords = (a: number, b: number) => `${a.toFixed(5)}, ${b.toFixed(5)}
 .btn-offline-copy,
 .btn-offline-send {
   padding: 10px;
+  min-height: 44px;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.15);
   font-weight: 600;

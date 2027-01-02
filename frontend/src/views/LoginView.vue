@@ -5,6 +5,7 @@ import { useAuthStore } from '../stores/auth'
 import api from '../services/api'
 import TelegramLoginButton from '../components/TelegramLoginButton.vue'
 import OAuthButtons from '../components/OAuthButtons.vue'
+import { friendlyApiError } from '../utils/errors'
 
 const email = ref('')
 const password = ref('')
@@ -15,19 +16,24 @@ const route = useRoute()
 const authStore = useAuthStore()
 
 const login = async () => {
+  if (loading.value) return
   try {
     errorMsg.value = ''
     loading.value = true
     const response = await api.post('/auth/login', {
-      email: email.value,
+      email: email.value.trim(),
       password: password.value
     })
 
     authStore.setToken(response.data.token)
     const redirectTo = route.query.redirect as string || '/'
     router.push(redirectTo)
-  } catch {
-    errorMsg.value = 'Неверный email или пароль.'
+  } catch (err: any) {
+    console.error('Login failed', err)
+    const status = err?.response?.status
+    errorMsg.value = status === 401
+      ? 'Неверный email или пароль.'
+      : friendlyApiError(err, 'Не удалось войти. Проверьте соединение и попробуйте ещё раз.')
   } finally {
     loading.value = false
   }

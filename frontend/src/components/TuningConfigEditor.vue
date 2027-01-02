@@ -338,6 +338,7 @@ const saveConfig = async () => {
     return
   }
 
+  if (saving.value) return
   saving.value = true
   try {
     const configObj = getFullConfigObject()
@@ -347,11 +348,11 @@ const saveConfig = async () => {
       technicalConfigJson: jsonString
     })
 
-    toast.success('Конфиг тюнинга успешно сохранен!')
+    toast.success('Конфиг тюнинга успешно сохранён!')
     emit('configUpdated', jsonString)
   } catch (err) {
     console.error('Failed to save config', err)
-    toast.error('Ошибка сохранения конфигуратора')
+    toast.error('Не удалось сохранить конфигуратор. Попробуйте ещё раз.')
   } finally {
     saving.value = false
   }
@@ -360,6 +361,52 @@ const saveConfig = async () => {
 const hasActiveSpecs = computed(() => {
   return Object.keys(getFullConfigObject()).length > 0
 })
+
+const KNOWN_SPEC_LABELS: Record<string, string> = {
+  steering: 'Выворот подвески',
+  suspension: 'Подвеска',
+  protection: 'Защита',
+  tires: 'Шины и муссы',
+  exhaust: 'Выхлопная система',
+  fuel: 'Топливная система',
+  track: 'Гусеница / Зацеп',
+  skis: 'Лыжи',
+  bumpers: 'Бамперы и защита',
+  riser: 'Проставка руля',
+  board: 'Доска (бренд / ростовка)',
+  stiffness: 'Жёсткость',
+  bindings: 'Крепления',
+  boots: 'Ботинки',
+  stance: 'Стойка / углы',
+  service: 'Сервис (парафин / канты)',
+  avalanche: 'Лавинное снаряжение',
+  discipline: 'Тип (MTB / Эндуро / Гравий / Шоссе)',
+  fork: 'Вилка / амортизатор',
+  drivetrain: 'Трансмиссия',
+  brakes: 'Тормоза',
+  style: 'Стиль (Фрискейт / Агрессив / Спид)',
+  frame: 'Рама',
+  wheels: 'Колёса (диаметр / жёсткость)',
+  bearings: 'Подшипники',
+  differential: 'Блокировка редуктора',
+  handbrake: 'Гидроручник',
+  engine: 'Двигатель / Питание',
+  chassis: 'Кузов / Безопасность'
+}
+
+const presetLabel = (key: string) => {
+  const preset = categoryPresets.value.find((p: any) => p.key === key)
+  if (preset?.label) return preset.label
+  return KNOWN_SPEC_LABELS[key] || 'Характеристика'
+}
+
+const displayValue = (value: string) => {
+  const raw = String(value ?? '').trim()
+  if (!raw) return '—'
+  const lower = raw.toLowerCase()
+  if (lower === 'stock' || lower === 'сток') return 'Сток'
+  return raw
+}
 </script>
 
 <template>
@@ -414,8 +461,8 @@ const hasActiveSpecs = computed(() => {
         :key="key"
         class="spec-card glass-panel"
       >
-        <span class="spec-name">{{ key }}:</span>
-        <span class="spec-value">{{ val }}</span>
+        <span class="spec-name">{{ presetLabel(String(key)) }}:</span>
+        <span class="spec-value">{{ displayValue(String(val)) }}</span>
       </div>
     </div>
 
@@ -713,6 +760,14 @@ const hasActiveSpecs = computed(() => {
 }
 
 @media (max-width: 768px) {
+  .tuning-configurator { padding: 14px; }
+  .header-row { flex-wrap: wrap; gap: 10px; }
+  .chip-btn, .btn-add-param, .btn-save-sm, .btn-save-primary { min-height: 40px; }
+  .btn-del { width: 44px; height: 44px; flex-shrink: 0; }
+  .custom-input, .custom-row select { min-height: 44px; box-sizing: border-box; }
+  .custom-row { flex-wrap: wrap; }
+  .custom-input { flex: 1 1 140px; min-width: 0; }
+  .custom-input.full-flex { flex: 1 1 160px; }
   .custom-header {
     flex-wrap: wrap;
     gap: 8px;

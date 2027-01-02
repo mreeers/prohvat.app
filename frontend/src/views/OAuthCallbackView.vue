@@ -3,6 +3,7 @@ import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useToast } from 'vue-toastification'
 import api from '../services/api'
+import { friendlyApiError } from '../utils/errors'
 import { useAuthStore } from '../stores/auth'
 
 const route = useRoute()
@@ -59,12 +60,12 @@ onMounted(async () => {
     const target = returnUrl === '/settings' ? '/settings' : '/'
     await router.replace(target)
   } catch (err: any) {
+    console.error('OAuth callback failed', err)
     loading.value = false
-    errorMsg.value =
-      err?.response?.data?.Error ||
-      err?.response?.data?.error ||
-      err?.response?.data?.detail ||
+    errorMsg.value = friendlyApiError(
+      err,
       'Ссылка входа устарела или уже использована. Попробуйте войти снова.'
+    )
     toast.error(errorMsg.value)
     redirectToLogin()
   }

@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import TuningConfigEditor from '../components/TuningConfigEditor.vue'
 import { compressImageFile } from '../utils/image'
+import { friendlyApiError } from '../utils/errors'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -19,6 +20,7 @@ const maintenanceInterval = ref<number>(1000)
 const selectedFile = ref<File | null>(null)
 const technicalConfigJson = ref('{}')
 const submitting = ref(false)
+const categoriesLoading = ref(true)
 const errorMsg = ref('')
 
 const selectedCategoryName = computed(() => {
@@ -33,7 +35,9 @@ onMounted(async () => {
     if (categories.value.length > 0) categoryId.value = categories.value[0].id
   } catch (err) {
     console.error('Failed to load categories', err)
-    errorMsg.value = 'Не удалось загрузить категории техники.'
+    errorMsg.value = friendlyApiError(err, 'Не удалось загрузить категории техники.')
+  } finally {
+    categoriesLoading.value = false
   }
 })
 
@@ -46,6 +50,11 @@ const handleFileChange = async (e: Event) => {
 
 const submit = async () => {
   errorMsg.value = ''
+  if (submitting.value) return
+  if (categoriesLoading.value || !categoryId.value) {
+    errorMsg.value = 'Выберите категорию техники.'
+    return
+  }
   if (!brand.value.trim() || !model.value.trim()) {
     errorMsg.value = 'Укажите марку и модель техники.'
     return
@@ -73,7 +82,7 @@ const submit = async () => {
     router.push('/garage')
   } catch (error: any) {
     console.error('Failed to create vehicle', error)
-    errorMsg.value = error.response?.data?.Error || 'Не удалось сохранить технику. Попробуйте ещё раз.'
+    errorMsg.value = friendlyApiError(error, 'Не удалось сохранить технику. Попробуйте ещё раз.')
   } finally {
     submitting.value = false
   }
@@ -92,7 +101,8 @@ const submit = async () => {
       <div class="form-row">
         <div class="form-group">
           <label>Категория</label>
-          <select v-model="categoryId" required class="input-field">
+          <select v-model="categoryId" required class="input-field" :disabled="categoriesLoading">
+            <option v-if="categoriesLoading" value="">Загрузка категорий...</option>
             <option v-for="cat in categories" :key="cat.id" :value="cat.id">{{ cat.name }}</option>
           </select>
         </div>
@@ -141,7 +151,7 @@ const submit = async () => {
 
       <div v-if="errorMsg" class="form-error">⚠️ {{ errorMsg }}</div>
 
-      <button type="submit" class="btn-primary save-btn" :disabled="submitting">
+      <button type="submit" class="btn-primary save-btn" :disabled="submitting || categoriesLoading">
         {{ submitting ? 'Сохраняем...' : 'Сохранить технику' }}
       </button>
     </form>
@@ -166,7 +176,8 @@ const submit = async () => {
   color: var(--text-muted);
   font-size: 0.85rem;
   cursor: pointer;
-  padding: 0 0 10px;
+  min-height: 44px;
+  padding: 0 4px;
   font-family: var(--font-body);
 }
 
@@ -217,6 +228,8 @@ const submit = async () => {
 
 .input-field {
   width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
   padding: 11px 12px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.14);

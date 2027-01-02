@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '../services/api'
+import { friendlyApiError } from '../utils/errors'
 
 const route = useRoute()
 const token = ref(typeof route.query.token === 'string' ? route.query.token : '')
@@ -13,6 +14,7 @@ const done = ref(false)
 const errorMsg = ref('')
 
 const submit = async () => {
+  if (loading.value) return
   errorMsg.value = ''
   if (!token.value) {
     errorMsg.value = 'Ссылка не содержит токен сброса. Запросите новое письмо.'
@@ -35,7 +37,8 @@ const submit = async () => {
     })
     done.value = true
   } catch (err: any) {
-    errorMsg.value = err.response?.data?.detail || err.response?.data?.Detail || err.response?.data?.error || 'Ссылка недействительна или истекла. Запросите новую.'
+    console.error('Password reset failed', err)
+    errorMsg.value = friendlyApiError(err, 'Ссылка недействительна или истекла. Запросите новую.')
   } finally {
     loading.value = false
   }

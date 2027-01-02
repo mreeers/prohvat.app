@@ -2,24 +2,23 @@
 import { ref, onMounted } from 'vue'
 import api from '../services/api'
 import { useRouter } from 'vue-router'
-import { useAuthStore } from '../stores/auth'
 import { resolveMediaUrl } from '../config/env'
+import { friendlyApiError } from '../utils/errors'
 
 const router = useRouter()
-const authStore = useAuthStore()
 const vehicles = ref<any[]>([])
 const loading = ref(true)
+const loadError = ref('')
 
 const fetchVehicles = async () => {
+  loading.value = true
+  loadError.value = ''
   try {
-    const response = await api.get('/vehicles/my', {
-      headers: {
-        'Authorization': `Bearer ${authStore.token}`
-      }
-    })
-    vehicles.value = response.data || []
+    const response = await api.get('/vehicles/my')
+    vehicles.value = Array.isArray(response.data) ? response.data : []
   } catch (error) {
-    console.error(error)
+    console.error('Failed to load garage', error)
+    loadError.value = friendlyApiError(error, 'Не удалось загрузить гараж')
   } finally {
     loading.value = false
   }
@@ -51,6 +50,15 @@ onMounted(() => {
     </div>
 
     <div v-if="loading" class="loading-state">Загрузка гаража...</div>
+
+    <div v-else-if="loadError" class="empty-garage glass-panel">
+      <div class="empty-icon">⚠️</div>
+      <h3>Не удалось загрузить гараж</h3>
+      <p>{{ loadError }}</p>
+      <div class="empty-actions">
+        <button class="btn-primary" @click="fetchVehicles">Повторить</button>
+      </div>
+    </div>
 
     <div v-else-if="vehicles.length === 0" class="empty-garage glass-panel">
       <div class="empty-icon">🏍️</div>
@@ -112,7 +120,7 @@ onMounted(() => {
 
 <style scoped>
 .garage-container {
-  padding: 16px 12px 80px;
+  padding: 16px 12px 24px;
   max-width: 1100px;
   margin: 0 auto;
   color: var(--text-primary);
@@ -344,8 +352,9 @@ onMounted(() => {
 
 @media (max-width: 480px) {
   .garage-container {
-    padding: 10px 10px 84px;
+    padding: 10px 10px 20px;
   }
+  .btn-add-vehicle, .btn-primary, .btn-secondary { min-height: 44px; }
   .vehicle-grid {
     grid-template-columns: 1fr;
   }

@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { ref, onMounted, watch } from 'vue'
+import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useToast } from 'vue-toastification'
 import api from '../services/api'
 import RideDetailModal from '../components/RideDetailModal.vue'
 import { compressImageFile } from '../utils/image'
+import { resolveMediaUrl } from '../config/env'
+import { friendlyApiError } from '../utils/errors'
+import { complexityLabel, complexityKey, formatDateTimeRu } from '../utils/format'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -19,8 +22,10 @@ const loading = ref(false)
 const activeTab = ref<'all' | 'friends'>('all')
 const selectedSeason = ref<number | null>(null) // null = all, 1 = summer, 2 = winter
 
-// Expanded comments dictionary: { [targetId: string]: { loading: boolean, list: any[], newText: string } }
-const commentsState = ref<Record<string, { loading: boolean, list: any[], newText: string }>>({})
+// Expanded comments dictionary: { [targetId: string]: { loading: boolean, list: any[], newText: string, sending?: boolean } }
+const commentsState = ref<Record<string, { loading: boolean, list: any[], newText: string, sending?: boolean }>>({})
+const likeInFlight = ref<Record<string, boolean>>({})
+const joiningIds = ref<Record<string, boolean>>({})
 
 // Image modal preview
 const previewImage = ref<string | null>(null)
@@ -82,6 +87,8 @@ const toggleLike = async (item: any) => {
     return
   }
 
+  if (likeInFlight.value[item.targetId]) return
+  likeInFlight.value[item.targetId] = true
   const prevLiked = item.isLikedByCurrentUser
   const prevCount = item.likesCount
 
@@ -99,14 +106,17 @@ const toggleLike = async (item: any) => {
     // Revert on error
     item.isLikedByCurrentUser = prevLiked
     item.likesCount = prevCount
-    toast.error('Ошибка при переключении лайка')
+    console.error('Failed to toggle like', err)
+    toast.error(friendlyApiError(err, 'Не удалось поставить лайк'))
+  } finally {
+    likeInFlight.value[item.targetId] = false
   }
 }
 
 const toggleComments = async (item: any) => {
   const id = item.targetId
   if (!commentsState.value[id]) {
-    commentsState.value[id] = { loading: true, list: [], newText: '' }
+    commentsState.value[id] = { loading: true, list: [], newText: '', sending: false }
     await loadComments(item)
   } else {
     // Toggle visibility by resetting or caching
@@ -126,7 +136,7 @@ const loadComments = async (item: any) => {
     commentsState.value[id].list = res.data || []
   } catch (err) {
     console.error('Failed to load comments', err)
-    toast.error('Не удалось загрузить комментарии')
+    toast.error(friendlyApiError(err, 'Не удалось загрузить комментарии'))
   } finally {
     commentsState.value[id].loading = false
   }
@@ -139,9 +149,10 @@ const addComment = async (item: any) => {
   }
   const id = item.targetId
   const state = commentsState.value[id]
-  if (!state || !state.newText.trim()) return
+  if (!state || !state.newText.trim() || state.sending) return
 
   const commentText = state.newText.trim()
+  state.sending = true
   try {
     const res = await api.post('/interactions/comments', {
       targetId: item.targetId,
@@ -162,7 +173,9 @@ const addComment = async (item: any) => {
     toast.success('Комментарий добавлен')
   } catch (err) {
     console.error('Failed to add comment', err)
-    toast.error('Ошибка при добавлении комментария')
+    toast.error(friendlyApiError(err, 'Не удалось добавить комментарий'))
+  } finally {
+    state.sending = false
   }
 }
 
@@ -171,6 +184,8 @@ const joinRide = async (item: any) => {
     toast.warning('Войдите в аккаунт, чтобы присоединиться к заезду')
     return
   }
+  if (joiningIds.value[item.targetId]) return
+  joiningIds.value[item.targetId] = true
 
   try {
     await api.post(`/rides/${item.targetId}/join`, {})
@@ -178,7 +193,10 @@ const joinRide = async (item: any) => {
     item.membersCount = (item.membersCount || 0) + 1
     toast.success('Вы успешно присоединились к покатушке!')
   } catch (err: any) {
-    toast.error(err.response?.data?.Error || 'Ошибка при присоединении')
+    console.error('Failed to join ride', err)
+    toast.error(friendlyApiError(err, 'Не удалось присоединиться к покатушке'))
+  } finally {
+    joiningIds.value[item.targetId] = false
   }
 }
 
@@ -237,7 +255,7 @@ const formatRelativeTime = (dateStr: string) => {
   if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} ч. назад`
   if (diffSec < 172800) return `вчера в ${date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`
 
-  return date.toLocaleDateString('ru-RU', {
+  return date.toLocaleString('ru-RU', {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
@@ -245,15 +263,17 @@ const formatRelativeTime = (dateStr: string) => {
   })
 }
 
-const formatEventDate = (dateStr: string) => {
-  return new Date(dateStr).toLocaleDateString('ru-RU', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    hour: '2-digit',
-    minute: '2-digit'
-  })
+const formatEventDate = (dateStr: string) => formatDateTimeRu(dateStr)
+
+const resolveImage = (path?: string | null) => resolveMediaUrl(path)
+
+const handleLightboxKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape') previewImage.value = null
 }
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleLightboxKeydown)
+})
 
 const getEmbedUrl = (url: string) => {
   if (url.includes('youtube.com/watch?v=')) {
@@ -269,6 +289,7 @@ const getEmbedUrl = (url: string) => {
 onMounted(() => {
   fetchFeed()
   fetchUserVehicles()
+  window.addEventListener('keydown', handleLightboxKeydown)
 })
 
 watch(activeTab, () => {
@@ -468,9 +489,10 @@ watch(selectedSeason, () => {
           <div class="author-left">
             <img 
               v-if="item.authorAvatarUrl" 
-              :src="item.authorAvatarUrl" 
+              :src="resolveImage(item.authorAvatarUrl)" 
               :alt="item.authorName" 
               class="author-avatar"
+              @error="item.authorAvatarUrl = ''"
             />
             <div v-else class="author-avatar avatar-fallback">
               {{ item.authorName ? item.authorName.charAt(0) : 'R' }}
@@ -550,9 +572,9 @@ watch(selectedSeason, () => {
               v-for="(img, idx) in item.imageUrls" 
               :key="idx" 
               class="gallery-item"
-              @click="previewImage = img"
+              @click="previewImage = resolveImage(img)"
             >
-              <img :src="img" :alt="item.title" loading="lazy" />
+              <img :src="resolveImage(img)" :alt="item.title" loading="lazy" />
             </div>
           </div>
 
@@ -578,8 +600,8 @@ watch(selectedSeason, () => {
               </div>
               <div class="info-item">
                 <span class="info-label">Сложность:</span>
-                <span class="info-value difficulty-tag" :class="item.complexity?.toLowerCase()">
-                  {{ item.complexity }}
+                <span class="info-value difficulty-tag" :class="complexityKey(item.complexity)">
+                  {{ complexityLabel(item.complexity) }}
                 </span>
               </div>
               <div class="info-item">
@@ -596,16 +618,23 @@ watch(selectedSeason, () => {
               >
                 🗺️ Маршрут и GPX-трек
               </button>
-              <button 
-                v-if="authStore.isAuthenticated() && authStore.user?.userId !== item.authorId && !item.isJoined" 
-                class="btn-join-ride" 
+              <template v-if="item.isJoined">
+                <span class="already-joined-badge">✅ Вы участник</span>
+              </template>
+              <template v-else-if="!authStore.isAuthenticated()">
+                <router-link :to="{ path: '/auth/login', query: { redirect: '/feed' } }" class="btn-join-ride btn-login-join">
+                  🏍️ Войти, чтобы присоединиться
+                </router-link>
+              </template>
+              <button
+                v-else-if="authStore.user?.userId !== item.authorId"
+                class="btn-join-ride"
+                :disabled="joiningIds[item.targetId]"
                 @click="joinRide(item)"
               >
-                🏍️ Присоединиться
+                {{ joiningIds[item.targetId] ? 'Присоединяем...' : '🏍️ Присоединиться' }}
               </button>
-              <span v-else-if="item.isJoined" class="already-joined-badge">
-                ✅ Вы участник
-              </span>
+              <span v-else class="already-joined-badge">✅ Ваша покатушка</span>
             </div>
           </div>
         </div>
@@ -615,6 +644,7 @@ watch(selectedSeason, () => {
           <button 
             class="action-btn like-btn" 
             :class="{ active: item.isLikedByCurrentUser }" 
+            :disabled="likeInFlight[item.targetId]"
             @click="toggleLike(item)"
           >
             <span class="btn-icon">{{ item.isLikedByCurrentUser ? '❤️' : '🤍' }}</span>
@@ -651,8 +681,8 @@ watch(selectedSeason, () => {
               class="comment-row"
             >
               <div class="comment-avatar">
-                <img v-if="c.userAvatarUrl" :src="c.userAvatarUrl" />
-                <span v-else>{{ (c.userName || 'U').charAt(0) }}</span>
+                <img v-if="c.userAvatarUrl" :src="resolveImage(c.userAvatarUrl)" @error="c.userAvatarUrl = ''" />
+                <span v-else>{{ (c.userName || 'Р').charAt(0) }}</span>
               </div>
               <div class="comment-bubble">
                 <div class="comment-header">
@@ -670,18 +700,19 @@ watch(selectedSeason, () => {
                 type="text" 
                 placeholder="Написать комментарий..." 
                 class="comment-input"
+                :disabled="commentsState[item.targetId].sending"
                 @keyup.enter="addComment(item)"
               />
               <button 
                 class="btn-send-comment" 
-                :disabled="!commentsState[item.targetId].newText.trim()"
+                :disabled="!commentsState[item.targetId].newText.trim() || commentsState[item.targetId].sending"
                 @click="addComment(item)"
               >
-                Отправить
+                {{ commentsState[item.targetId].sending ? 'Отправка...' : 'Отправить' }}
               </button>
             </div>
             <div v-else class="login-prompt">
-              <router-link to="/login" class="link">Войдите</router-link>, чтобы оставить комментарий.
+              <router-link :to="{ path: '/auth/login', query: { redirect: '/feed' } }" class="link">Войдите</router-link>, чтобы оставить комментарий.
             </div>
           </div>
         </div>
@@ -689,10 +720,10 @@ watch(selectedSeason, () => {
     </div>
 
     <!-- Image Lightbox Modal -->
-    <div v-if="previewImage" class="lightbox-overlay" @click="previewImage = null">
+    <div v-if="previewImage" class="lightbox-overlay" @click.self="previewImage = null">
       <div class="lightbox-modal">
-        <img :src="previewImage" alt="Preview" />
-        <button class="lightbox-close" @click="previewImage = null">✕</button>
+        <img :src="previewImage" alt="Фото из записи" />
+        <button class="lightbox-close" aria-label="Закрыть фото" @click="previewImage = null">✕</button>
       </div>
     </div>
 
@@ -726,8 +757,8 @@ watch(selectedSeason, () => {
 .feed-view-page {
   max-width: 820px;
   margin: 0 auto;
-  padding: 16px 12px 60px;
-  color: var(--text-light, #e0e0e0);
+  padding: 16px 12px 32px;
+  color: var(--text-primary, #fff);
 }
 
 /* Glass Panel Styling */
@@ -1199,6 +1230,21 @@ watch(selectedSeason, () => {
   opacity: 0.9;
 }
 
+.btn-join-ride:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.btn-login-join {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  background: #1c222e;
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
 .already-joined-badge {
   color: #00e676;
   font-weight: 600;
@@ -1386,12 +1432,19 @@ watch(selectedSeason, () => {
 
 .lightbox-close {
   position: absolute;
-  top: -40px;
-  right: -10px;
-  background: transparent;
-  border: none;
+  top: 8px;
+  right: 8px;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(11, 14, 19, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.2);
   color: #fff;
-  font-size: 2rem;
+  font-size: 1.8rem;
+  line-height: 1;
   cursor: pointer;
 }
 
@@ -1460,7 +1513,7 @@ watch(selectedSeason, () => {
 
 @media (max-width: 768px) {
   .feed-view-page {
-    padding: 92px 10px 28px !important;
+    padding: 12px 10px 20px !important;
     overflow-x: hidden;
   }
 
@@ -1513,6 +1566,26 @@ watch(selectedSeason, () => {
   .feed-cta-primary,
   .feed-cta-secondary {
     width: 100%;
+  }
+
+  .feed-tab,
+  .season-btn,
+  .btn-view-route,
+  .btn-join-ride,
+  .btn-send-comment,
+  .action-btn {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .comment-input {
+    min-height: 44px;
+  }
+
+  .add-comment-row {
+    flex-wrap: wrap;
   }
 }
 </style>

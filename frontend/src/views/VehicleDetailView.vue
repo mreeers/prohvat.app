@@ -7,6 +7,8 @@ import LikeButton from '../components/LikeButton.vue'
 import CommentSection from '../components/CommentSection.vue'
 import TuningConfigEditor from '../components/TuningConfigEditor.vue'
 import { compressImageFile } from '../utils/image'
+import { resolveMediaUrl } from '../config/env'
+import { friendlyApiError } from '../utils/errors'
 
 const route = useRoute()
 const router = useRouter()
@@ -42,7 +44,8 @@ const fetchVehicle = async () => {
     vehicle.value = res.data
     logMetrics.value = res.data.currentMetricsValue
   } catch (err) {
-    loadError.value = 'Транспортное средство не найдено.'
+    console.error('Failed to load vehicle', err)
+    loadError.value = friendlyApiError(err, 'Не удалось загрузить карточку техники')
   } finally {
     loading.value = false
   }
@@ -56,7 +59,8 @@ const handleFileChange = async (e: Event) => {
 }
 
 const submitLog = async () => {
-  if (!logTitle.value.trim()) { logError.value = 'Введите заголовок'; return }
+  if (submittingLog.value) return
+  if (!logTitle.value.trim()) { logError.value = 'Введите заголовок записи'; return }
   submittingLog.value = true
   logError.value = ''
   try {
@@ -76,7 +80,8 @@ const submitLog = async () => {
     showLogForm.value = false
     await fetchVehicle() // Refresh to show new log
   } catch (error: any) {
-    logError.value = error.response?.data?.Error || 'Не удалось добавить запись'
+    console.error('Failed to add log entry', error)
+    logError.value = friendlyApiError(error, 'Не удалось добавить запись')
   } finally {
     submittingLog.value = false
   }
@@ -94,7 +99,9 @@ const deleteVehicle = async () => {
     await api.delete(`/vehicles/${vehicle.value.id}`)
     router.push('/garage')
   } catch (err: any) {
-    deleteError.value = err.response?.data?.Error || err.response?.data?.error || 'Не удалось удалить технику.'
+    console.error('Failed to delete vehicle', err)
+    deleteError.value = friendlyApiError(err, 'Не удалось удалить технику.')
+  } finally {
     deleting.value = false
   }
 }
@@ -111,15 +118,19 @@ onMounted(fetchVehicle)
 
     <!-- Error -->
     <div v-else-if="loadError" class="error-state glass-panel">
-      <div style="font-size: 3rem; margin-bottom: 16px;">🔍</div>
-      <h2>{{ loadError }}</h2>
-    </div>
+        <div style="font-size: 3rem; margin-bottom: 16px;">🔍</div>
+        <h2>{{ loadError }}</h2>
+        <div class="not-found-actions">
+          <router-link to="/garage" class="btn-primary">← В гараж</router-link>
+          <router-link to="/" class="btn-secondary">На карту</router-link>
+        </div>
+      </div>
 
     <template v-else-if="vehicle">
       <!-- Vehicle Header -->
       <div class="glass-panel vehicle-header">
         <div class="vehicle-image-col">
-          <img v-if="vehicle.imageUrl" :src="'/s3' + vehicle.imageUrl" :alt="`${vehicle.brand} ${vehicle.model}`" class="vehicle-img" />
+          <img v-if="vehicle.imageUrl" :src="resolveMediaUrl(vehicle.imageUrl)" :alt="`${vehicle.brand} ${vehicle.model}`" class="vehicle-img" @error="vehicle.imageUrl = ''" />
           <div v-else class="vehicle-img-placeholder">🏍️</div>
         </div>
         <div class="vehicle-info-col">
@@ -145,8 +156,8 @@ onMounted(fetchVehicle)
             </button>
           </div>
           <p v-if="deleteError" class="form-error">⚠️ {{ deleteError }}</p>
-          <div v-else-if="!authStore.isAuthenticated()" class="guest-hint">
-            <router-link to="/auth/login">Войдите</router-link>, чтобы взаимодействовать
+          <div v-if="!authStore.isAuthenticated()" class="guest-hint">
+            <router-link :to="{ path: '/auth/login', query: { redirect: route.fullPath } }">Войдите</router-link>, чтобы ставить лайки, комментировать и вести бортжурнал
           </div>
         </div>
       </div>
@@ -182,7 +193,7 @@ onMounted(fetchVehicle)
         </div>
         <div v-if="logError" class="form-error">⚠️ {{ logError }}</div>
         <div class="form-actions">
-          <button class="btn-secondary" @click="showLogForm = false">Отмена</button>
+          <button class="btn-secondary" :disabled="submittingLog" @click="showLogForm = false">Отмена</button>
           <button class="btn-primary" @click="submitLog" :disabled="submittingLog">
             {{ submittingLog ? 'Сохранение...' : '✓ Сохранить' }}
           </button>
@@ -211,9 +222,10 @@ onMounted(fetchVehicle)
             <div v-if="log.imageUrls && log.imageUrls.length > 0" class="log-images">
               <img
                 v-for="(url, i) in log.imageUrls" :key="i"
-                :src="url.startsWith('http') ? url : '/s3' + url"
+                :src="resolveMediaUrl(url)"
                 :alt="'Фото ' + (Number(i)+1)"
                 class="log-img"
+                @error="log.imageUrls.splice(i, 1)"
               />
             </div>
             
@@ -231,11 +243,13 @@ onMounted(fetchVehicle)
 
 <style scoped>
 .detail-container {
-  padding: 100px 32px 60px;
+  padding: 16px 32px 32px;
   max-width: 900px;
   margin: 0 auto;
   color: white;
 }
+.not-found-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+.not-found-actions a { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; }
 
 .loading-state, .error-state {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -378,7 +392,9 @@ onMounted(fetchVehicle)
 }
 
 @media (max-width: 768px) {
-  .detail-container { padding: 92px 14px 32px; }
+  .detail-container { padding: 12px 14px 24px; }
+  .input-field { min-height: 44px; box-sizing: border-box; }
+  .guest-hint a { display: inline-flex; align-items: center; min-height: 40px; }
   .vehicle-header {
     flex-direction: column;
     gap: 18px;
