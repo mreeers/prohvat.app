@@ -802,7 +802,18 @@ watch(selectedSeason, () => {
 </template>
 
 <style scoped>
+.ride-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
 .btn-view-route {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   padding: 8px 14px;
   background: color-mix(in srgb, var(--accent-primary) 15%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent);
@@ -1368,7 +1379,7 @@ watch(selectedSeason, () => {
   font-weight: 700;
   border: none;
   padding: 8px 16px;
-  border-radius: 6px;
+  border-radius: 8px;
   cursor: pointer;
   transition: opacity 0.2s;
 }
